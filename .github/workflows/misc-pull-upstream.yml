@@ -187,12 +187,10 @@ jobs:
         env:
           PR_BRANCH: ${{ steps.check_pr.outputs.branch }}
         run: |
-          case "$PR_BRANCH" in
-            *[!A-Za-z0-9._/-]*|'')
-              echo "Unsafe sync PR branch name" >&2
-              exit 1
-              ;;
-          esac
+          if ! git check-ref-format --branch "$PR_BRANCH" >/dev/null; then
+            echo "Invalid sync PR branch name" >&2
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin "$PR_BRANCH"

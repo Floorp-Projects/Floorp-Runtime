@@ -22,8 +22,8 @@ Resolve beta lane patch conflicts by updating the relevant
 `.github/qa/source-policy.json` on the beta sync branch. If integration fails
 before the workflow can publish that branch, cut a repair branch from
 `nora-beta`, apply the patch/policy fix there, and open it toward `nora-beta`;
-the next beta sync can then build on the repaired branch. Those commits are the
-canonical carry-over input for the later release sync. When the release track
+once merged, the next beta sync builds on the repaired target. Those commits
+are the canonical carry-over input for the later release sync. When the release track
 reaches the same upstream major, copy or cherry-pick the reviewed beta-track
 patch/policy commits before resolving any remaining release-only delta. Do not
 copy beta-only feature or unlock commits unless they have been separately
