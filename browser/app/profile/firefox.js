@@ -2273,7 +2273,7 @@ pref("browser.newtabpage.activity-stream.hideTopSitesWithSearchParam", "mfadid=a
 pref("browser.newtabpage.activity-stream.selfLoading.enabled", true);
 
 // Enables the Nova UI refresh for the new tab page.
-pref("browser.newtabpage.activity-stream.nova.enabled", true, locked);
+pref("browser.newtabpage.activity-stream.nova.enabled", true);
 
 // Set to true to enable debug logging for AboutNewTabResourceMapping.
 pref("browser.newtabpage.resource-mapping.log", false);
@@ -2301,7 +2301,7 @@ pref("browser.aboutwelcome.experimentsGate.minDisplayMs", 3000);
 pref("browser.aboutwelcome.experimentsGate.maxDisplayMs", 8000);
 
 // Global Nova redesign enabled pref
-pref("browser.nova.enabled", true, locked);
+pref("browser.nova.enabled", true);
 
 // Disable singleProfile messaging mitigation (Bug 1963213) for multiProfile feature users
 pref("messaging-system.profile.singleProfileMessaging.disable", true);
