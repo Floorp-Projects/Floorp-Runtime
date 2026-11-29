@@ -2,10 +2,10 @@
   "publicationAuthorized": false,
   "pythonABI": "cp312",
   "readiness": "INPUTS_LOCKED_NOT_TARGET_QUALIFIED",
-  "requirementsSha256": "7eb8be899d0ede7418239d11699aeefa800846083fb5d8fb9ca2df1035088f02",
-  "runtimeBaseline": "ef69c691375cdd09637bba173ec7f35f7acd33c0",
+  "requirementsSha256": "e1c7d78c734c2d3cd8c110b2d9679a33d2f60ab071004cd4b0548228c4d35d9e",
+  "runtimeBaseline": "8202ed2705f8458c3aea104b863ea4354039584c",
   "schema": "qa3-hosted-consumer-python-lock-v1",
-  "seedSha256": "cf6f37e4071638188140153c044cbbe250824885fc9a410e4e1f82929c9bc7b7",
+  "seedSha256": "4bb6ce67729a8903a7fc334a52c49b5f3bd83f92e579f62e6390338e80f06b1b",
   "target": "x86_64-pc-linux-gnu",
   "wheels": [
     {
@@ -44,153 +44,153 @@
       "url": "https://files.pythonhosted.org/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl"
     },
     {
-      "bytes": 39914,
+      "bytes": 39906,
       "filename": "manifestparser-2.4.0-py3-none-any.whl",
-      "sha256": "a838047e271e8d8554d226539d5abf1e797fc753fea0bfea680c42b59f142e77",
+      "sha256": "bf3b8a1a974d29428efcfcaed400145ccb2402e442a51b1121e267ce43827849",
       "source": "source-wheels/manifestparser-2.4.0-py3-none-any.whl"
     },
     {
       "bytes": 54832,
       "filename": "marionette_driver-3.7.1-py3-none-any.whl",
-      "sha256": "7ad03e34bac9db3f6b40a6246839284482d7952f73c184aa8a0def3b4386edb8",
+      "sha256": "8bb01fb4f5bb80d71610a342afe48e25dc9bf3cf94184d2d730fe2843d918776",
       "source": "source-wheels/marionette_driver-3.7.1-py3-none-any.whl"
     },
     {
       "bytes": 12272,
       "filename": "mozcrash-2.3.0-py2.py3-none-any.whl",
-      "sha256": "77b1b2da86a59f0fe517d60a92d09c3ec5e1218211f21ffde9f1747bc92e27be",
+      "sha256": "4d93fa85dac01b4beadb5f7e8de7e6013cd2914cd20392778796029f16e1c65b",
       "source": "source-wheels/mozcrash-2.3.0-py2.py3-none-any.whl"
     },
     {
       "bytes": 6521,
       "filename": "mozdebug-0.4.0-py2.py3-none-any.whl",
-      "sha256": "3b76279e3d9e0e226f7bdca64c843f8b3a319851cde6f8ea9b84220263af83e2",
+      "sha256": "7a8529ec1ba60c650b5bb10134e57ce1d490e12064998bb5041c0f3d2a0bd092",
       "source": "source-wheels/mozdebug-0.4.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 49615,
-      "filename": "mozdevice-4.2.0-py2.py3-none-any.whl",
-      "sha256": "bb372818a416612c1990713646afc96b0b5a4406364f8fea495dd4927885a5ae",
-      "source": "source-wheels/mozdevice-4.2.0-py2.py3-none-any.whl"
+      "bytes": 49812,
+      "filename": "mozdevice-4.3.0-py2.py3-none-any.whl",
+      "sha256": "69aeed108a2e9ff0d2c4b697723bf9f2eb2c01f182e9e9fdc374ac0c1ace1e0e",
+      "source": "source-wheels/mozdevice-4.3.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 9668,
+      "bytes": 9679,
       "filename": "mozfile-3.0.0-py2.py3-none-any.whl",
-      "sha256": "de3ccf58a3819e8205ea4c9ff6b682a0774246dc35b368080aefa557df36a9a0",
+      "sha256": "da6035d86e92d76ec84a60e87ca920290857b9ea714e6fe3d6df1ee91df58d4e",
       "source": "source-wheels/mozfile-3.0.0-py2.py3-none-any.whl"
     },
     {
       "bytes": 9314,
       "filename": "mozgeckoprofiler-1.0.0-py3-none-any.whl",
-      "sha256": "0c69001d33b977bc3bf3886fb4cbeec36b4223216489be6bb39d742b742242f3",
+      "sha256": "a84ffd8bd06fe880f2809e7a64df2370fa688938063d14a92c7e6f99fbde48b4",
       "source": "source-wheels/mozgeckoprofiler-1.0.0-py3-none-any.whl"
     },
     {
       "bytes": 7189,
       "filename": "mozhttpd-0.7.1-py3-none-any.whl",
-      "sha256": "6dcfd90a5cbd4878bfbdf28477e79b44fb378d5383ca2521d85618389f54f70f",
+      "sha256": "f605d106fbf182e948fbc9101ceef061560225062818b9117ac4d70d45a8ab44",
       "source": "source-wheels/mozhttpd-0.7.1-py3-none-any.whl"
     },
     {
       "bytes": 10322,
       "filename": "mozinfo-1.2.3-py2.py3-none-any.whl",
-      "sha256": "92070e64e8eea3dbd02d9b577ed3492632329293a737dfa83ca7a2052a3d39b0",
+      "sha256": "45bce105e650f6309e2f75960f2a3b28a16c6039937c897977fcb4ad5425bd99",
       "source": "source-wheels/mozinfo-1.2.3-py2.py3-none-any.whl"
     },
     {
       "bytes": 8491,
-      "filename": "mozInstall-2.1.0-py2.py3-none-any.whl",
-      "sha256": "e1c334abfa391e749b6a97ec974788330edab396d99c3eca8842502643d9b09f",
-      "source": "source-wheels/mozInstall-2.1.0-py2.py3-none-any.whl"
+      "filename": "mozinstall-2.1.0-py2.py3-none-any.whl",
+      "sha256": "bd0b2d19c824478154b7f3d6a90624b0a78c95eef7db3178345cc23abea28b7a",
+      "source": "source-wheels/mozinstall-2.1.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 8011,
-      "filename": "mozleak-2.0.0-py2.py3-none-any.whl",
-      "sha256": "43df88e4a5dfdc55d94134a4163e54a70f1fb2e87a1b25b3d5d76784ae80a882",
-      "source": "source-wheels/mozleak-2.0.0-py2.py3-none-any.whl"
+      "bytes": 12114,
+      "filename": "mozleak-2.1.0-py2.py3-none-any.whl",
+      "sha256": "eb685f41d174222b088c6138e3ca2a44623a0ff3acfe87509157b9641260eda6",
+      "source": "source-wheels/mozleak-2.1.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 76292,
+      "bytes": 77669,
       "filename": "mozlog-9.0.0-py2.py3-none-any.whl",
-      "sha256": "1b4f95853bc6052e83f740963c09ba0b39cae8107570f546c20cb8f9941c9d32",
+      "sha256": "b17e4d9c6fb65445ff1dda3dd12450f63e0e9eab22c7b2f985a7ae2e5d32d45a",
       "source": "source-wheels/mozlog-9.0.0-py2.py3-none-any.whl"
     },
     {
       "bytes": 4563,
       "filename": "moznetwork-1.1.0-py3-none-any.whl",
-      "sha256": "3521e7021e7ef72480136912a0606888b288d58ed71873c3da5c11c7af3acde1",
+      "sha256": "47ca92f1f81fef89abb9ed48d3111f52b497696b4a7845d6648afe78076cc001",
       "source": "source-wheels/moznetwork-1.1.0-py3-none-any.whl"
     },
     {
       "bytes": 17747,
       "filename": "mozpower-1.1.2-py2.py3-none-any.whl",
-      "sha256": "de723ba010200d4aa55fa8c7215d09201b1077bfcde2c658326e170803480a7b",
+      "sha256": "1b3d84ab81f6aa0dc7493ba4144188e3469516e10cffbc9c87e76b671fa9a427",
       "source": "source-wheels/mozpower-1.1.2-py2.py3-none-any.whl"
     },
     {
-      "bytes": 24395,
+      "bytes": 25255,
       "filename": "mozprocess-1.4.0-py2.py3-none-any.whl",
-      "sha256": "a31e5a1378c5b3b2e010957e6b867cbfa1c0667f1cbaf7cc0b90754573a885b2",
+      "sha256": "3a17a820770be2c7150cb1091f9d7d2fd24cedc5138466a9ac7c11e6575905ca",
       "source": "source-wheels/mozprocess-1.4.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 22079,
+      "bytes": 22061,
       "filename": "mozprofile-3.0.0-py2.py3-none-any.whl",
-      "sha256": "466f92fb27eb2ef6cc28ab8b500b59abac31a4c92ceb050889a167b0048c5304",
+      "sha256": "d2678aa96c9a2d3955107b36c9d606b15358dac282f762286b6df7b0e24c56b9",
       "source": "source-wheels/mozprofile-3.0.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 53939,
+      "bytes": 53985,
       "filename": "mozproxy-1.0-py3-none-any.whl",
-      "sha256": "d744c118fcd201d16e95e10c6f8da69ad9690ff2c29a5ce5c7dad3026186524a",
+      "sha256": "566ab00864703d43839ab5b142e2d313576270a7291a4f088c7f02fde9fe0efa",
       "source": "source-wheels/mozproxy-1.0-py3-none-any.whl"
     },
     {
       "bytes": 47618,
       "filename": "mozrunner-8.5.0-py2.py3-none-any.whl",
-      "sha256": "ca237520aae7f7666c5d80017067b0063ce8848fef203ed98215662d46a3d489",
+      "sha256": "e1b79ea4e201e28b5f8ee3df0ff944e37a87f2974cbec72555e46b8da5e625e8",
       "source": "source-wheels/mozrunner-8.5.0-py2.py3-none-any.whl"
     },
     {
       "bytes": 3306,
       "filename": "mozscreenshot-1.0.0-py2.py3-none-any.whl",
-      "sha256": "bfc21e46e67bd8372c251601015c1847a490e39e26270aa4b687f5a077c35194",
+      "sha256": "d132ca8a51cb4cb8f526286b750a4717f4c7a098103d0cd1f723c413917b23d2",
       "source": "source-wheels/mozscreenshot-1.0.0-py2.py3-none-any.whl"
     },
     {
       "bytes": 4341,
       "filename": "mozserve-0.1-py3-none-any.whl",
-      "sha256": "045ccba35dd47c3428516e6959d8f9e028e26bd734bef7f6e160d1efde5e8b59",
+      "sha256": "de594ffb7245e922bd9345a4d23ac4936c58c4d5d60e4f18960db1a3518e7a66",
       "source": "source-wheels/mozserve-0.1-py3-none-any.whl"
     },
     {
       "bytes": 4135,
       "filename": "mozshellutil-1.0.0-py2.py3-none-any.whl",
-      "sha256": "7bcb83ccfc1f2020f911747676d157441681fc8666d695cc4b83c975abf3441e",
+      "sha256": "26363fb1dd80ebafa63d8fbd7c20024e222d1acdc8844cc897eba2e0c5eacfa3",
       "source": "source-wheels/mozshellutil-1.0.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 33983,
+      "bytes": 35687,
       "filename": "mozsystemmonitor-1.0.1-py2.py3-none-any.whl",
-      "sha256": "de32cdf6770fa5bad7e93a36bfb91e085ac8ee27d143ab4b865e651d891bf9b0",
+      "sha256": "c938fddb38714227263f8c226ffc03946118f20473bfe57ac687c09afbf0ecf0",
       "source": "source-wheels/mozsystemmonitor-1.0.1-py2.py3-none-any.whl"
     },
     {
       "bytes": 2299,
       "filename": "mozterm-1.0.0-py2.py3-none-any.whl",
-      "sha256": "b1d276ec812dc89dbc89496baa79eff4b9259bef84c4667f28f13c689dd89d5e",
+      "sha256": "f2e2a6a0ee66077229465866645ac0a38a2baf89750d28e8056e4e1ad69ca143",
       "source": "source-wheels/mozterm-1.0.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 30535,
+      "bytes": 31353,
       "filename": "moztest-1.1.0-py3-none-any.whl",
-      "sha256": "570ab7a1fbd2b0f35558fba1b8f3c8554875e6e44095d2bc2a3ecb96fc70eeb0",
+      "sha256": "2c7ec7456a4e886fd8708ed6ca08c11073d82ca3f094519dff43ed5fb8b55fa4",
       "source": "source-wheels/moztest-1.1.0-py3-none-any.whl"
     },
     {
       "bytes": 4302,
       "filename": "mozversion-2.4.0-py2.py3-none-any.whl",
-      "sha256": "c67bba94e72a94dfd367bd2f5058e5da14e52c73975f619811bf932121e50b42",
+      "sha256": "7a5d43618294f68662164bc2b5a2d255c6fc4f4d144c8b947df5576589ed3d0c",
       "source": "source-wheels/mozversion-2.4.0-py2.py3-none-any.whl"
     },
     {
