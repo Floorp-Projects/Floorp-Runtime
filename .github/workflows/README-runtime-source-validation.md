@@ -12,10 +12,11 @@ targeting the branch that dispatched it, normally `nora-0.2.0`, and uses
 
 **Pull Upstream Beta** runs weekly against `mozilla-firefox/firefox` `beta` and
 targets the persistent `nora-beta` branch. If that branch does not exist, the
-workflow bootstraps it from the current release target branch. Each beta update
-is opened or updated as a PR into `nora-beta`; no full Runtime build is part of
-this lane. Its purpose is early detection of upstream content and required-patch
-conflicts while the upstream major version is still in beta.
+workflow bootstraps it from the configured authoritative release branch. Each
+beta update is opened or updated as a PR into `nora-beta`; no full Runtime
+build is part of this lane. Its purpose is early detection of upstream
+content and required-patch conflicts while the upstream major version is still
+in beta.
 
 Resolve beta lane patch conflicts by updating the relevant
 `.github/patches/upstream/*.patch` files and their digests in
