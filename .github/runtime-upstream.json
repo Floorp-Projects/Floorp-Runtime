@@ -2,13 +2,14 @@
   "schema_version": 1,
   "upstream": {
     "repository": "mozilla-firefox/firefox",
-    "version": "161.0",
+    "version": "162.0",
+    "display_version": "162.0b4",
     "tag": null,
-    "tracking_ref": "refs/heads/release",
-    "commit": "9c70d5d48c866afc2e581d6b7ff6de98a1371d99",
-    "tree": "2fb72f4dc9e429ee2d51f5879021cf6555a60291",
+    "tracking_ref": "refs/heads/beta",
+    "commit": "0c4922535ff2d771eaef8d54bbbca3ed01d6ef6e",
+    "tree": "69a3a0853212413f5b54d02f1e8043158a64a114",
     "previous_tag": null,
-    "previous_commit": "d4afbfccd4414dac20dd9ba9a82c3a348cd7ab7c"
+    "previous_commit": "9c70d5d48c866afc2e581d6b7ff6de98a1371d99"
   },
   "floorp_patch": {
     "repository": "Floorp-Projects/Floorp",
@@ -17,18 +18,18 @@
     "runtime_path": ".github/patches/upstream/macos-app-shim-pwa-input-and-compositor.patch",
     "sha256": "fa96b4837799ae355cd6f7e712d26d389502f30ccc535f7d9fcca27d7ac4dffd",
     "patched_files": {
-      "gfx/webrender_bindings/RenderCompositorNative.cpp": "0101e4df8347ead06f6f1708c6a338de4eb08a1f1b3a85f4d7497edc330516d2",
+      "gfx/webrender_bindings/RenderCompositorNative.cpp": "42673c8ee32f2586512d50fe33af55d80268681452d3c12f592bea9796db54d8",
       "widget/cocoa/NativeMenuSupport.mm": "a1f724e706bd9366e6d368d5239bca56babeebcdc521f64d879a25895e60d94d",
       "widget/cocoa/appshim/MacWebAppInput.h": "f11f765719eebb0750ef984ad51e94c0c9ae197279a99f75c984548caf40e954",
       "widget/cocoa/appshim/MacWebAppInput.mm": "7fd3d83b6e98f6639caf532950088786db557413383cbcbbc142539a04026593",
       "widget/cocoa/appshim/MacWebAppWidget.h": "9b1df8468cd1cc6bcac75bb2e4439e12e567d775b8a0fb268533d486918927a3",
       "widget/cocoa/appshim/MacWebAppWidget.mm": "520120fcfafa2552deafb5b13801a5059aa8c67ab747a681aea1db3d58037431",
       "widget/cocoa/appshim/shim/ShimView.mm": "fb3abdb31c5d91b7b5bac3f3f5c8c44ed5df224cf4607ee7d9d423b4b53d01d6",
-      "widget/cocoa/nsCocoaUtils.h": "e5055dd9dbe23c103927f12168f2c0b086bdea9009f8af5eecc83d46346938af",
-      "widget/cocoa/nsCocoaUtils.mm": "a0dee835ddfde49190408e25bd0e34981e33df4c0a5ca13390cb30bc160ad7b0",
-      "widget/nsIWidget.cpp": "39ca22028dc4ec1c8eb770e5f7e179d9bf244e0c92a4b9939ed59e8582258c82",
+      "widget/cocoa/nsCocoaUtils.h": "863372704f34d0a5062f37b11ae6dabd2b277125690f58d4c6250baa259f05fc",
+      "widget/cocoa/nsCocoaUtils.mm": "4029e64bff2895f1b79b393379ffdee7758a58fa7e5a9d3c3e8d3ebeb48737b4",
+      "widget/nsIWidget.cpp": "de570e520aea70382f3e8af494fb80ece3147d6238f08b2ed8b432d40ae51a79",
       "widget/tests/gtest/TestMacWebAppPanGesture.mm": "03de4ce729d8a2ee6b752890eb231904df1246e004dd2d0ede9ddfb55b24a7cb",
-      "widget/tests/gtest/moz.build": "5b221dac9f45e257849bc406e8b7207a8173b6d4c634d9f20f24a8be9f4b6bfe"
+      "widget/tests/gtest/moz.build": "13536c12bfd29fa0822490bae39f3b87fd0183d2d7759ec46a2511d104476a1c"
     }
   }
 }

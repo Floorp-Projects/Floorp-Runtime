@@ -172,11 +172,30 @@ def integrate_upstream(root, upstream, base_manifest=None):
         version = git(upstream, "show", "HEAD:browser/config/version.txt").strip()
         if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", version):
             raise ValueError("Invalid upstream version")
+        display_probe = subprocess.run(
+            ["git", "-C", str(upstream), "cat-file", "-e",
+             "HEAD:browser/config/version_display.txt"],
+            capture_output=True,
+            check=False,
+        )
+        display_version = None
+        if display_probe.returncode == 0:
+            display_version = git(
+                upstream, "show", "HEAD:browser/config/version_display.txt"
+            ).strip()
+            if not re.fullmatch(
+                r"[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:b[0-9]+)?", display_version
+            ):
+                raise ValueError("Invalid upstream display version")
         pin["upstream"].update({
             "version": version, "tag": None, "tracking_ref": "refs/heads/release",
             "commit": current, "tree": git(upstream, "rev-parse", "HEAD^{tree}"),
             "previous_commit": recorded, "previous_tag": pin["upstream"].get("tag"),
         })
+        if display_version is not None and display_version != version:
+            pin["upstream"]["display_version"] = display_version
+        else:
+            pin["upstream"].pop("display_version", None)
         with delta.open("wb") as stream:
             subprocess.run(
                 ["git", "-C", str(root), "diff", "--binary", "--full-index",
