@@ -20,3 +20,4 @@ jobs:
     with:
       track: beta
       target_branch: nora-beta
+      release_branch: nora-0.2.0

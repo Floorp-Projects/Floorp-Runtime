@@ -15,9 +15,14 @@ name: Pull Upstream
           - release
           - beta
       target_branch:
-        description: Floorp branch that receives sync PRs (defaults to the current branch)
+        description: Floorp branch that receives sync PRs (defaults to nora-beta for beta, otherwise the current branch)
         required: false
         default: ''
+        type: string
+      release_branch:
+        description: Authoritative release branch used to bootstrap the beta target
+        required: false
+        default: nora-0.2.0
         type: string
   workflow_call:
     inputs:
@@ -30,6 +35,11 @@ name: Pull Upstream
         description: Floorp branch that receives sync PRs
         required: false
         default: ''
+        type: string
+      release_branch:
+        description: Authoritative release branch used to bootstrap the beta target
+        required: false
+        default: nora-0.2.0
         type: string
   schedule:
     - cron: '40 11 * * *'  # 8:40 PM UTC+9 (11:40 AM UTC)
@@ -44,7 +54,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SYNC_TRACK: ${{ inputs.track || 'release' }}
-      TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
+      TARGET_BRANCH: ${{ inputs.target_branch || (inputs.track == 'beta' && 'nora-beta') || github.ref_name }}
+      RELEASE_BRANCH: ${{ inputs.release_branch || 'nora-0.2.0' }}
     defaults:
       run:
         working-directory: ./floorp_runtime
@@ -71,14 +82,19 @@ jobs:
             echo "Invalid target branch: $TARGET_BRANCH" >&2
             exit 1
           fi
+          if ! git check-ref-format --branch "$RELEASE_BRANCH" >/dev/null; then
+            echo "Invalid release branch: $RELEASE_BRANCH" >&2
+            exit 1
+          fi
           git fetch origin "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH" || true
+          git fetch origin "+refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
           if git show-ref --verify --quiet "refs/remotes/origin/$TARGET_BRANCH"; then
             git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
           elif [ "$TARGET_BRANCH" = "${{ github.ref_name }}" ]; then
             git checkout -B "$TARGET_BRANCH"
           elif [ "$SYNC_TRACK" = "beta" ]; then
-            echo "Creating persistent beta target branch $TARGET_BRANCH"
-            git checkout -B "$TARGET_BRANCH"
+            echo "Creating persistent beta target branch $TARGET_BRANCH from $RELEASE_BRANCH"
+            git checkout -B "$TARGET_BRANCH" "origin/$RELEASE_BRANCH"
             git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           else
             echo "Target branch does not exist: $TARGET_BRANCH" >&2
@@ -149,9 +165,11 @@ jobs:
             const titlePattern = process.env.SYNC_TRACK === 'beta'
               ? /^sync: beta (MAJOR|MINOR|PATCH|no_version_change) upstream/
               : /^sync: (MAJOR|MINOR|PATCH|no_version_change) upstream/;
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
             const syncPR = pulls.data.find(pr =>
               pr.title.match(titlePattern) &&
-              pr.user.login.includes('bot')
+              pr.user.login.includes('bot') &&
+              pr.head.repo && pr.head.repo.full_name === repository
             );
 
             if (syncPR) {
@@ -166,12 +184,20 @@ jobs:
 
       - name: Checkout existing PR branch
         if: steps.check_pr.outputs.exists == 'true'
+        env:
+          PR_BRANCH: ${{ steps.check_pr.outputs.branch }}
         run: |
-          BRANCH_NAME="${{ steps.check_pr.outputs.branch }}"
+          case "$PR_BRANCH" in
+            *[!A-Za-z0-9._/-]*|'')
+              echo "Unsafe sync PR branch name" >&2
+              exit 1
+              ;;
+          esac
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin "$BRANCH_NAME"
-          git checkout "$BRANCH_NAME"
+          git fetch origin "$PR_BRANCH"
+          git checkout "$PR_BRANCH"
+          echo "PR_BRANCH=$PR_BRANCH" >> "$GITHUB_ENV"
 
       - name: Protect recorded source cohort
         id: sync_guard
@@ -247,8 +273,8 @@ jobs:
             git commit -m "sync: upstream gecko-dev $VERSION"
           fi
 
-          git push origin "${{ steps.check_pr.outputs.branch }}"
-          echo "BRANCH_NAME=${{ steps.check_pr.outputs.branch }}" >> $GITHUB_ENV
+          git push origin "$PR_BRANCH"
+          echo "BRANCH_NAME=$PR_BRANCH" >> $GITHUB_ENV
           echo "UPDATE_EXISTING=true" >> $GITHUB_ENV
 
       - name: Create new PR branch

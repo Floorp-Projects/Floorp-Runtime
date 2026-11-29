@@ -19,7 +19,10 @@ conflicts while the upstream major version is still in beta.
 
 Resolve beta lane patch conflicts by updating the relevant
 `.github/patches/upstream/*.patch` files and their digests in
-`.github/qa/source-policy.json` on the beta sync branch. Those commits are the
+`.github/qa/source-policy.json` on the beta sync branch. If integration fails
+before the workflow can publish that branch, cut a repair branch from
+`nora-beta`, apply the patch/policy fix there, and open it toward `nora-beta`;
+the next beta sync can then build on the repaired branch. Those commits are the
 canonical carry-over input for the later release sync. When the release track
 reaches the same upstream major, copy or cherry-pick the reviewed beta-track
 patch/policy commits before resolving any remaining release-only delta. Do not
