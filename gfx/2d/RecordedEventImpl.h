@@ -2007,6 +2007,8 @@ void RecordedEvent::ReadPatternData(S& aStream,
 
 inline void RecordedEvent::StorePattern(PatternStorage& aDestination,
                                         const Pattern& aSource) const {
+  // Zero the storage so that its padding is written as zeroes.
+  memset(&aDestination, 0, sizeof(aDestination));
   aDestination.mType = aSource.GetType();
 
   switch (aSource.GetType()) {
@@ -2379,6 +2381,23 @@ inline bool RecordedCreateDrawTargetForFilter::PlayEvent(
   DrawTarget* dt = aTranslator->GetCurrentDrawTarget();
   if (!dt) {
     return false;
+  }
+
+  if (dt->IsRecording()) {
+    // Re-record the event rather than resolving it to an offset DrawTarget,
+    // which we can't serialize back.
+    FilterNode* filter = aTranslator->LookupFilterNode(mFilter);
+    if (!filter) {
+      return false;
+    }
+    RefPtr<DrawTarget> newDT = dt->CreateSimilarDrawTargetForFilter(
+        mMaxSize, mFormat, filter, aTranslator->LookupFilterNode(mSource),
+        mSourceRect, mDestPoint);
+    if (!newDT) {
+      return false;
+    }
+    aTranslator->AddDrawTarget(mRefPtr, newDT);
+    return true;
   }
 
   IntRect baseRect = dt->GetRect();
