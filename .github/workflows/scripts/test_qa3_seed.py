@@ -76,7 +76,7 @@ class SeedTests(unittest.TestCase):
         self.mutate_inputs(lambda x: x["sourceWheels"].update(bytes=0))
 
     def test_case_changed_wheel(self):
-        self.mutate_inputs(lambda x: next(w for w in x["profiles"][-1]["wheels"] if w["filename"].startswith("mozInstall")).update(filename="mozinstall-2.1.0-py2.py3-none-any.whl"))
+        self.mutate_inputs(lambda x: next(w for w in x["profiles"][-1]["wheels"] if w["filename"].startswith("mozinstall")).update(filename="mozInstall-2.1.0-py2.py3-none-any.whl"))
 
     def test_duplicate_json_key(self):
         self.data["inputs.json"] = b'{"schema": 1, "schema": 2}'

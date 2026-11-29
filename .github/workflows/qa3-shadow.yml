@@ -31,6 +31,7 @@ jobs:
             /python/mozboot/**
             /testing/mozbase/mozfile/**
             /browser/base/content/test/browser-performance/browser.toml
+            /browser/components/sessionstore/test/browser.toml
             /browser/components/tabbrowser/test/browser/tabs/browser.toml
             /xpcom/tests/unit/xpcshell.toml
             /testing/mozbase/moz.build

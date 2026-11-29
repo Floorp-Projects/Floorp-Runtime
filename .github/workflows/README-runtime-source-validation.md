@@ -7,9 +7,11 @@ runs, is correctly signed, or is ready to publish.
 ## Source and contract checks
 
 Record the candidate commit SHA and the upstream commit/version in
-`.github/runtime-upstream.json`. Keep the patch inventory, order and SHA-256
-checks in `.github/qa/source-policy.json` intact. A changed patch must be reviewed
-and have its policy digest updated; never ignore an application failure.
+`.github/runtime-upstream.json`. For beta candidates whose display version carries
+a beta suffix, record that suffix in the optional upstream `display_version` field.
+Keep the patch inventory, order and SHA-256 checks in `.github/qa/source-policy.json`
+intact. A changed patch must be reviewed and have its policy digest updated; never
+ignore an application failure.
 
 Run **QA3 Runtime contracts (shadow)** on the candidate. Inspect the actual test
 and preflight steps and the uploaded `contracts.exit-code`, `contracts.log` and

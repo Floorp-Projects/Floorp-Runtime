@@ -26,7 +26,7 @@
     },
     {
       "path": "browser/components/sessionstore/test/browser.toml",
-      "sha256": "0a0eea8d38106ba8471bd67d1b5908aa98ee02d8f663d348bc12eca3a75ee59a"
+      "sha256": "4e9056b793860bf0d77bff662d14a1bb61794e64476b8d9993351b986cf57e4c"
     },
     {
       "path": "browser/components/sessionstore/test/browser_dynamic_frames.js",
@@ -202,7 +202,7 @@
     },
     {
       "path": "browser/components/tabbrowser/test/browser/tabs/browser.toml",
-      "sha256": "e91dc6eff4eb87c87db2252a5554f017fbfb39d762815498ab23e301f94757d3"
+      "sha256": "28b35a14ea6ed2fecf34811b7c65df0b96b494833e6ea1e1aed9fd5ef4266ebe"
     },
     {
       "path": "browser/components/tabbrowser/test/browser/tabs/browser_blank_tab_label.js",
@@ -274,7 +274,7 @@
     },
     {
       "path": "browser/components/tabbrowser/test/browser/tabs/head.js",
-      "sha256": "acec32eefad1ba8a91fa6bc826f57a62b1321aed41a941c36db91cb42c4a52a2"
+      "sha256": "935514ba91b05d035f9ce3942fee4961d4d56991ff92469c05461a6df04c0534"
     },
     {
       "path": "browser/components/tabbrowser/test/browser/tabs/helper_origin_attrs_testing.js",
@@ -294,7 +294,7 @@
     },
     {
       "path": "testing/mochitest/runtests.py",
-      "sha256": "ef64091aa96e0a9020fcd2748591202d434f5a0ac3e3b7e009b2cab2cfa665ce"
+      "sha256": "0ca7e98f015f0f1d6b7452bb89d3aa5fae877e125594ab8921b339bc6268ed9a"
     },
     {
       "path": "testing/mozbase/moz.build",
@@ -306,11 +306,11 @@
     },
     {
       "path": "testing/testsuite-targets.mk",
-      "sha256": "df75c79517255dccbc48b2239837944fa47e663f01989ea32b8dbe5be24632ae"
+      "sha256": "58fd7f4074c535b56258798658afcbeba16393267b2d648986ecb974ac7066cb"
     },
     {
       "path": "testing/xpcshell/runxpcshelltests.py",
-      "sha256": "10914185bf99c34073bef9fda68a2c2adc16f5b3e576dada2e96c5481fecdd57"
+      "sha256": "2f396d7066ec6804febbf1606bc2af1f67c67368596e9e0a696edca2fb951e44"
     },
     {
       "path": "testing/xpcshell/xpcshellcommandline.py",

@@ -271,6 +271,30 @@ class UpstreamSyncTests(unittest.TestCase):
         )
         self.assertEqual(check_patches(self.runtime), 1)
 
+    def test_integration_records_beta_display_version(self):
+        self.integration_fixture()
+        save(
+            self.upstream,
+            "browser/config/version_display.txt",
+            "158.0.2b1\n",
+        )
+        commit(self.upstream)
+        integrate_upstream(self.runtime, self.upstream)
+        pin = json.loads((self.runtime / ".github/runtime-upstream.json").read_text())
+        self.assertEqual(pin["upstream"]["version"], "158.0.2")
+        self.assertEqual(pin["upstream"]["display_version"], "158.0.2b1")
+
+    def test_integration_removes_stale_display_version_for_release(self):
+        self.integration_fixture()
+        manifest = self.runtime / ".github/runtime-upstream.json"
+        pin = json.loads(manifest.read_text())
+        pin["upstream"]["display_version"] = "158.0.1b1"
+        manifest.write_text(json.dumps(pin), encoding="utf-8")
+        commit(self.runtime)
+        integrate_upstream(self.runtime, self.upstream)
+        pin = json.loads(manifest.read_text())
+        self.assertNotIn("display_version", pin["upstream"])
+
     def test_integration_conflict_leaves_source_index_and_pin_unchanged(self):
         self.integration_fixture()
         save(self.runtime, "shared.txt", "Floorp behavior\n")

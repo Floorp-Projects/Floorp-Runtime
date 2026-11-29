@@ -369,7 +369,11 @@ class BrowserSingleExecution(unittest.TestCase):
         expression = compile(ast.Expression(body=retry), "frozen-runtests.py", "eval")
         single_pass = observed["runner"]
         with mock.patch.dict(os.environ, {"MOZ_AUTOMATION": "1"}):
-            namespace = {"os": os, "MochitestDesktop": Desktop}
+            namespace = {
+                "os": os,
+                "MochitestDesktop": Desktop,
+                "options": SimpleNamespace(verify=False, verify_fission=False),
+            }
             self.assertIs(
                 eval(
                     expression, namespace, {"self": Desktop("browser", {}, [], False)}

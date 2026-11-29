@@ -11,17 +11,21 @@ from pathlib import Path
 def record_source(output: Path) -> None:
     pin_path = Path(".github/runtime-upstream.json")
     pin = json.loads(pin_path.read_text(encoding="utf-8"))
-    for path in (
-        "browser/config/version.txt",
-        "browser/config/version_display.txt",
-        "config/milestone.txt",
-    ):
+    upstream = pin["upstream"]
+    expected_versions = {
+        "browser/config/version.txt": upstream["version"],
+        "browser/config/version_display.txt": upstream.get(
+            "display_version", upstream["version"]
+        ),
+        "config/milestone.txt": upstream["version"],
+    }
+    for path, expected_version in expected_versions.items():
         versions = [
             line.strip()
             for line in Path(path).read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("#")
         ]
-        if versions != [pin["upstream"]["version"]]:
+        if versions != [expected_version]:
             raise ValueError(f"Runtime version does not match upstream pin: {path}")
 
     patch = pin["floorp_patch"]
