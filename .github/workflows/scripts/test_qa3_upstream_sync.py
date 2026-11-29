@@ -265,11 +265,29 @@ class UpstreamSyncTests(unittest.TestCase):
         self.assertEqual(pin["upstream"]["commit"], current)
         self.assertEqual(pin["upstream"]["previous_commit"], recorded)
         self.assertEqual(pin["upstream"]["version"], "158.0.2")
+        self.assertEqual(pin["upstream"]["tracking_ref"], "refs/heads/release")
         self.assertEqual(
             pin["floorp_patch"]["patched_files"]["source.txt"],
             hashlib.sha256(b"patched\n").hexdigest(),
         )
         self.assertEqual(check_patches(self.runtime), 1)
+
+    def test_beta_integration_records_beta_tracking_ref(self):
+        self.integration_fixture()
+        integrate_upstream(
+            self.runtime, self.upstream, tracking_ref="refs/heads/beta"
+        )
+        pin = json.loads((self.runtime / ".github/runtime-upstream.json").read_text())
+        self.assertEqual(pin["upstream"]["tracking_ref"], "refs/heads/beta")
+
+    def test_integration_rejects_unknown_tracking_ref(self):
+        self.integration_fixture()
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "tracking ref"):
+            integrate_upstream(
+                self.runtime, self.upstream, tracking_ref="refs/heads/main"
+            )
+        self.assertEqual(self.snapshot(), before)
 
     def test_integration_conflict_leaves_source_index_and_pin_unchanged(self):
         self.integration_fixture()

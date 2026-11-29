@@ -4,6 +4,32 @@ A successful **Pull Upstream** run establishes source integration and required
 patch compatibility. It does not establish that the resulting Runtime builds,
 runs, is correctly signed, or is ready to publish.
 
+## Release and beta tracks
+
+**Pull Upstream** remains the authoritative release-track sync. It keeps
+targeting the branch that dispatched it, normally `nora-0.2.0`, and uses
+`mozilla-firefox/firefox` `release` as its upstream source.
+
+**Pull Upstream Beta** runs weekly against `mozilla-firefox/firefox` `beta` and
+targets the persistent `nora-beta` branch. If that branch does not exist, the
+workflow bootstraps it from the current release target branch. Each beta update
+is opened or updated as a PR into `nora-beta`; no full Runtime build is part of
+this lane. Its purpose is early detection of upstream content and required-patch
+conflicts while the upstream major version is still in beta.
+
+Resolve beta lane patch conflicts by updating the relevant
+`.github/patches/upstream/*.patch` files and their digests in
+`.github/qa/source-policy.json` on the beta sync branch. Those commits are the
+canonical carry-over input for the later release sync. When the release track
+reaches the same upstream major, copy or cherry-pick the reviewed beta-track
+patch/policy commits before resolving any remaining release-only delta. Do not
+copy beta-only feature or unlock commits unless they have been separately
+approved for the release Runtime.
+
+The selected track is recorded in `.github/runtime-upstream.json` as
+`upstream.tracking_ref`. A beta-integrated branch must say `refs/heads/beta`;
+the authoritative release integration must say `refs/heads/release`.
+
 ## Source and contract checks
 
 Record the candidate commit SHA and the upstream commit/version in
