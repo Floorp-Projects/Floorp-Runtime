@@ -60,12 +60,12 @@ jobs:
       require_run_metadata: false
 
   download-macos-sdk:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Get macOS SDK path
         id: get-sdk
         run: |
-          REQUIRED_SDK_MIN="26.4"
+          REQUIRED_SDK_MIN="27.2"
           SELECTED_XCODE=""
 
           for xcode in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
@@ -100,6 +100,11 @@ jobs:
           xcodebuild -version
 
           SDK_PATH=$(xcrun --sdk macosx --show-sdk-path)
+          SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+          if [ "$(printf '%s\n%s\n' "$SDK_VERSION" "$REQUIRED_SDK_MIN" | sort -V | head -n1)" != "$REQUIRED_SDK_MIN" ]; then
+            echo "::error::macOS SDK $SDK_VERSION is below the required $REQUIRED_SDK_MIN"
+            exit 1
+          fi
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
           echo "sdk_path=$SDK_PATH" >> $GITHUB_OUTPUT
           echo "Using macOS SDK: $SDK_PATH"
