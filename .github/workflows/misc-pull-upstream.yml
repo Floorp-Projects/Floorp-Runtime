@@ -5,7 +5,42 @@ name: Pull Upstream
 
 'on':
   workflow_dispatch:
+    inputs:
+      track:
+        description: Upstream track to synchronize
+        required: false
+        default: release
+        type: choice
+        options:
+          - release
+          - beta
+      target_branch:
+        description: Floorp branch that receives sync PRs (defaults to nora-beta for beta, otherwise the current branch)
+        required: false
+        default: ''
+        type: string
+      release_branch:
+        description: Authoritative release branch used to bootstrap the beta target
+        required: false
+        default: nora-0.2.0
+        type: string
   workflow_call:
+    inputs:
+      track:
+        description: Upstream track to synchronize
+        required: false
+        default: release
+        type: string
+      target_branch:
+        description: Floorp branch that receives sync PRs
+        required: false
+        default: ''
+        type: string
+      release_branch:
+        description: Authoritative release branch used to bootstrap the beta target
+        required: false
+        default: nora-0.2.0
+        type: string
   schedule:
     - cron: '40 11 * * *'  # 8:40 PM UTC+9 (11:40 AM UTC)
 
@@ -17,6 +52,11 @@ jobs:
   pull-upstream-and-check-patches:
     name: Pull upstream changes and validate patches
     runs-on: ubuntu-latest
+    env:
+      SYNC_TRACK: ${{ inputs.track || 'release' }}
+      TARGET_BRANCH: ${{ inputs.target_branch || (inputs.track == 'beta' && 'nora-beta') || github.ref_name }}
+      RELEASE_BRANCH: ${{ inputs.release_branch || 'nora-0.2.0' }}
+      WORKFLOW_REF_NAME: ${{ github.ref_name }}
     defaults:
       run:
         working-directory: ./floorp_runtime
@@ -29,6 +69,39 @@ jobs:
           fetch-depth: 0
           path: floorp_runtime
 
+      - name: Preserve sync implementation
+        run: cp .github/workflows/scripts/upstream_sync.py "$RUNNER_TEMP/upstream_sync.py"
+
+      - name: Select target branch
+        run: |
+          set -euo pipefail
+          case "$SYNC_TRACK" in
+            release|beta) ;;
+            *) echo "Unsupported upstream track: $SYNC_TRACK" >&2; exit 1 ;;
+          esac
+          if ! git check-ref-format --branch "$TARGET_BRANCH" >/dev/null; then
+            echo "Invalid target branch: $TARGET_BRANCH" >&2
+            exit 1
+          fi
+          if ! git check-ref-format --branch "$RELEASE_BRANCH" >/dev/null; then
+            echo "Invalid release branch: $RELEASE_BRANCH" >&2
+            exit 1
+          fi
+          git fetch origin "+refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH" || true
+          git fetch origin "+refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+          if git show-ref --verify --quiet "refs/remotes/origin/$TARGET_BRANCH"; then
+            git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
+          elif [ "$TARGET_BRANCH" = "$WORKFLOW_REF_NAME" ]; then
+            git checkout -B "$TARGET_BRANCH"
+          elif [ "$SYNC_TRACK" = "beta" ]; then
+            echo "Creating persistent beta target branch $TARGET_BRANCH from $RELEASE_BRANCH"
+            git checkout -B "$TARGET_BRANCH" "origin/$RELEASE_BRANCH"
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          else
+            echo "Target branch does not exist: $TARGET_BRANCH" >&2
+            exit 1
+          fi
+
       - name: Get current version
         id: old_version
         run: |
@@ -38,14 +111,14 @@ jobs:
 
       - name: Clone upstream Firefox repository
         run: |
-          git clone -b release --single-branch \
+          git clone -b "$SYNC_TRACK" --single-branch \
             https://github.com/mozilla-firefox/firefox \
-            --depth 1 ../upstream_release
+            --depth 1 ../upstream_source
 
       - name: Get upstream version
         id: new_version
         run: |
-          NEW_VERSION=$(cat ../upstream_release/browser/config/version.txt)
+          NEW_VERSION=$(cat ../upstream_source/browser/config/version.txt)
           echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
           echo "Upstream version: $NEW_VERSION"
 
@@ -71,9 +144,8 @@ jobs:
             echo "change_type=unknown" >> $GITHUB_OUTPUT
           fi
 
-      - name: Preserve sync guard before branch switch
+      - name: Preserve target manifest before branch switch
         run: |
-          cp .github/workflows/scripts/upstream_sync.py "$RUNNER_TEMP/upstream_sync.py"
           if [ -f .github/runtime-upstream.json ]; then
             cp .github/runtime-upstream.json "$RUNNER_TEMP/upstream-sync-base.json"
           fi
@@ -88,12 +160,17 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
-              base: '${{ github.ref_name }}'
+              base: process.env.TARGET_BRANCH
             });
 
+            const titlePattern = process.env.SYNC_TRACK === 'beta'
+              ? /^sync: beta (MAJOR|MINOR|PATCH|no_version_change) upstream/
+              : /^sync: (MAJOR|MINOR|PATCH|no_version_change) upstream/;
+            const repository = `${context.repo.owner}/${context.repo.repo}`;
             const syncPR = pulls.data.find(pr =>
-              pr.title.match(/^sync: (MAJOR|MINOR|PATCH|no_version_change) upstream/) &&
-              pr.user.login.includes('bot')
+              pr.title.match(titlePattern) &&
+              pr.user.login.includes('bot') &&
+              pr.head.repo && pr.head.repo.full_name === repository
             );
 
             if (syncPR) {
@@ -108,38 +185,45 @@ jobs:
 
       - name: Checkout existing PR branch
         if: steps.check_pr.outputs.exists == 'true'
+        env:
+          PR_BRANCH: ${{ steps.check_pr.outputs.branch }}
         run: |
-          BRANCH_NAME="${{ steps.check_pr.outputs.branch }}"
+          if ! git check-ref-format --branch "$PR_BRANCH" >/dev/null; then
+            echo "Invalid sync PR branch name" >&2
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin "$BRANCH_NAME"
-          git checkout "$BRANCH_NAME"
+          git fetch origin "$PR_BRANCH"
+          git checkout "$PR_BRANCH"
+          echo "PR_BRANCH=$PR_BRANCH" >> "$GITHUB_ENV"
 
       - name: Protect recorded source cohort
         id: sync_guard
         run: |
           python3 "$RUNNER_TEMP/upstream_sync.py" guard \
-            --upstream ../upstream_release \
+            --upstream ../upstream_source \
             --base-manifest "$RUNNER_TEMP/upstream-sync-base.json"
 
       - name: Integrate recorded upstream while preserving Floorp source
         if: steps.sync_guard.outputs.action == 'integrate'
         run: |
           python3 "$RUNNER_TEMP/upstream_sync.py" integrate \
-            --upstream ../upstream_release \
-            --base-manifest "$RUNNER_TEMP/upstream-sync-base.json"
+            --upstream ../upstream_source \
+            --base-manifest "$RUNNER_TEMP/upstream-sync-base.json" \
+            --tracking-ref "refs/heads/$SYNC_TRACK"
 
       - name: Sync upstream files
         if: steps.sync_guard.outputs.action == 'sync'
         run: |
-          mv ../upstream_release/README.md ../upstream_release/MOZ_README.md
+          mv ../upstream_source/README.md ../upstream_source/MOZ_README.md
           rsync -a --delete \
             --exclude='.git' \
             --exclude='/.github/' \
             --exclude='/floorp/' \
             --exclude='/.gitmodules' \
             --exclude='/README.md' \
-            ../upstream_release/ ./
+            ../upstream_source/ ./
 
       - name: Normalize patch files
         if: steps.sync_guard.outputs.action != 'skip'
@@ -188,8 +272,8 @@ jobs:
             git commit -m "sync: upstream gecko-dev $VERSION"
           fi
 
-          git push origin "${{ steps.check_pr.outputs.branch }}"
-          echo "BRANCH_NAME=${{ steps.check_pr.outputs.branch }}" >> $GITHUB_ENV
+          git push origin "$PR_BRANCH"
+          echo "BRANCH_NAME=$PR_BRANCH" >> $GITHUB_ENV
           echo "UPDATE_EXISTING=true" >> $GITHUB_ENV
 
       - name: Create new PR branch
@@ -202,12 +286,17 @@ jobs:
 
           CHANGE_TYPE="${{ steps.version_diff.outputs.change_type }}"
           VERSION="${{ steps.new_version.outputs.version }}"
-          BASE_BRANCH="${{ github.ref_name }}"
+          BASE_BRANCH="$TARGET_BRANCH"
+
+          TRACK_PREFIX="sync"
+          if [ "$SYNC_TRACK" = "beta" ]; then
+            TRACK_PREFIX="sync-beta"
+          fi
 
           if [ "$CHANGE_TYPE" = "no_version_change" ]; then
-            BRANCH_NAME="sync/${BASE_BRANCH}/upstream-no-version-$(date +%Y%m%d-%H%M%S)"
+            BRANCH_NAME="${TRACK_PREFIX}/${BASE_BRANCH}/upstream-no-version-$(date +%Y%m%d-%H%M%S)"
           else
-            BRANCH_NAME="sync/${BASE_BRANCH}/upstream-$VERSION"
+            BRANCH_NAME="${TRACK_PREFIX}/${BASE_BRANCH}/upstream-$VERSION"
           fi
 
           git config user.name "github-actions[bot]"
@@ -258,9 +347,13 @@ jobs:
                 changelogEntry += `- ✅ All patches applied successfully\n`;
               }
             } else {
-              const titleMatch = pr.data.title.match(/^sync: (MAJOR|MINOR|PATCH|no_version_change) upstream ([\d.]+) → ([\d.]+)$/);
+              const titlePattern = process.env.SYNC_TRACK === 'beta'
+                ? /^sync: beta (MAJOR|MINOR|PATCH|no_version_change) upstream ([\d.]+) → ([\d.]+)$/
+                : /^sync: (MAJOR|MINOR|PATCH|no_version_change) upstream ([\d.]+) → ([\d.]+)$/;
+              const titleMatch = pr.data.title.match(titlePattern);
               const originalStartVersion = titleMatch ? titleMatch[2] : oldVersion;
-              newTitle = `sync: ${changeType} upstream ${originalStartVersion} → ${newVersion}`;
+              const titlePrefix = process.env.SYNC_TRACK === 'beta' ? 'sync: beta ' : 'sync: ';
+              newTitle = `${titlePrefix}${changeType} upstream ${originalStartVersion} → ${newVersion}`;
 
               changelogEntry = `\n### ${newVersion}\n`;
               changelogEntry += `- Synced at: ${new Date().toISOString()}\n`;
@@ -292,15 +385,18 @@ jobs:
             const changeType = '${{ steps.version_diff.outputs.change_type }}';
             const patchFailed = '${{ steps.patch_check.outputs.patch_failed }}' === 'true';
             const failedPatches = process.env.FAILED_PATCHES || '';
-            const baseBranch = '${{ github.ref_name }}';
+            const baseBranch = process.env.TARGET_BRANCH;
+            const track = process.env.SYNC_TRACK;
+            const titlePrefix = track === 'beta' ? 'sync: beta ' : 'sync: ';
 
             let title, body;
 
             if (changeType === 'no_version_change') {
-              title = `sync: no_version_change upstream ${oldVersion}`;
+              title = `${titlePrefix}no_version_change upstream ${oldVersion}`;
 
               body = `## Upstream Sync\n\n`;
               body += `- **Base branch**: ${baseBranch}\n`;
+              body += `- **Upstream track**: \`${track}\` (\`refs/heads/${track}\`)\n`;
               body += `- **Current version**: ${oldVersion}\n`;
               body += `- **Change type**: File changes without version change\n\n`;
 
@@ -314,10 +410,11 @@ jobs:
                 body += `- ✅ All patches applied successfully\n`;
               }
             } else {
-              title = `sync: ${changeType} upstream ${oldVersion} → ${newVersion}`;
+              title = `${titlePrefix}${changeType} upstream ${oldVersion} → ${newVersion}`;
 
               body = `## Upstream Sync\n\n`;
               body += `- **Base branch**: ${baseBranch}\n`;
+              body += `- **Upstream track**: \`${track}\` (\`refs/heads/${track}\`)\n`;
               body += `- **Previous version**: ${oldVersion}\n`;
               body += `- **New version**: ${newVersion}\n`;
               body += `- **Change type**: ${changeType}\n\n`;
