@@ -76,6 +76,31 @@ functional compatibility. Prior evidence remains bound to its earlier
 immutable revision. Native Firefox 160.0.1 QA and signed-product
 qualification are **UNVERIFIED** until executed on the new build.
 
+## Firefox 162 source compatibility
+
+The Firefox 162.0 Runtime sync updates **six** of the 116 unique source-material
+SHA-256 entries used by the private/hosted QA3 plans. All 116 inputs were read
+byte-for-byte from the exact Firefox 162 validation revision; the other 110 still
+match their existing pins. The changed files are:
+
+- `testing/testsuite-targets.mk`
+- `testing/mochitest/runtests.py`
+- `testing/xpcshell/runxpcshelltests.py`
+- `browser/components/sessionstore/test/browser.toml` (hosted plan only)
+- `browser/components/tabbrowser/test/browser/tabs/browser.toml` (hosted plan only)
+- `browser/components/tabbrowser/test/browser/tabs/head.js` (hosted plan only)
+
+The four fixed selected test paths remain declared in their manifests. Selected
+test identities, minimum assertion counts (1, 1, 3, 100), required-no-skip
+checks, canaries, native execution contracts, and `publicationAuthorized=false`
+are unchanged. The mochitest retry contract now additionally verifies the
+upstream Firefox 162 rule that verification runs disable retry; exact-class
+automation retry and subclass exclusion remain required. The manifest changes
+only add or adjust unrelated tests/prefs, and the tab head change stabilizes
+tab-open animations before context-menu interaction. These source-contract
+updates do not qualify a new native campaign: all native readiness flags remain
+unverified, and prior campaign evidence retains its original revision.
+
 ## Original campaign resource limits
 
 The producer remains on a public standard GitHub-hosted Ubuntu runner, whose
