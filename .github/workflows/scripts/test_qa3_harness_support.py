@@ -368,15 +368,34 @@ class BrowserSingleExecution(unittest.TestCase):
         )
         expression = compile(ast.Expression(body=retry), "frozen-runtests.py", "eval")
         single_pass = observed["runner"]
+        retry_options = SimpleNamespace(verify=False, verify_fission=False)
+        verify_options = SimpleNamespace(verify=True, verify_fission=False)
         with mock.patch.dict(os.environ, {"MOZ_AUTOMATION": "1"}):
             namespace = {"os": os, "MochitestDesktop": Desktop}
             self.assertIs(
                 eval(
-                    expression, namespace, {"self": Desktop("browser", {}, [], False)}
+                    expression,
+                    namespace,
+                    {"self": Desktop("browser", {}, [], False), "options": retry_options},
                 ),
                 True,
             )
-            self.assertIs(eval(expression, namespace, {"self": single_pass}), False)
+            self.assertIs(
+                eval(
+                    expression,
+                    namespace,
+                    {"self": Desktop("browser", {}, [], False), "options": verify_options},
+                ),
+                False,
+            )
+            self.assertIs(
+                eval(
+                    expression,
+                    namespace,
+                    {"self": single_pass, "options": retry_options},
+                ),
+                False,
+            )
 
 
 class XpcshellManifestIdentity(unittest.TestCase):
