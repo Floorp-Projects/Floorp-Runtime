@@ -108,12 +108,13 @@ def prepare(source):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["verify", "strict-setup"])
+    parser.add_argument("action", choices=["verify", "verify-product", "strict-setup"])
     parser.add_argument("--source", required=True, type=Path)
     for name in ("platform", "arch", "debug", "pgo", "mode"):
         parser.add_argument("--" + name, default="")
     args = parser.parse_args()
     if args.action == "verify": prepare(args.source)
+    elif args.action == "verify-product": verify_product_profile(args.source)
     else: strict_setup(args.source, args.platform, args.arch, args.debug, args.pgo, args.mode)
 
 
