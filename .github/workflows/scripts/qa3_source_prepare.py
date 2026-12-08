@@ -14,6 +14,7 @@ import subprocess
 from qa3_build_profile import enable_debug_tests, profile, verify_config
 from qa3_native_io import outside, read_json, write_json
 from qa3_source_cohort import (
+    COMMON_PATCH_COUNT,
     SCOPE,
     capture_tree,
     diagnostic_expectation,
@@ -252,7 +253,10 @@ def prepare_source(root, runtime, objdir, output):
         or policy["comparisonPolicy"] != "common-baseline-with-diagnostics"
     ):
         raise ValueError("unsupported source preparation policy")
-    if len(policy["commonPatches"]) != 31 or len(policy["debugPatches"]) != 3:
+    if (
+        len(policy["commonPatches"]) != COMMON_PATCH_COUNT
+        or len(policy["debugPatches"]) != 3
+    ):
         raise ValueError("reduced source patch policy")
     verify_patches(root, policy["commonPatches"], ".github/patches/upstream")
     verify_patches(root, policy["debugPatches"], ".github/patches/debug")

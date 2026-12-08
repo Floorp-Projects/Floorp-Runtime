@@ -19,6 +19,7 @@ from qa3_build_profile import TARGETS
 
 ROOT = Path(__file__).resolve().parents[3]
 SCOPE = "qa3-preconfigure-source-v1"
+COMMON_PATCH_COUNT = 32
 
 
 def canonical(value):
@@ -448,7 +449,10 @@ def preflight(root, expected_runtime):
         or policy["schemaVersion"] != 1
     ):
         raise ValueError("unsupported source comparison policy")
-    if len(policy["commonPatches"]) != 31 or len(policy["debugPatches"]) != 3:
+    if (
+        len(policy["commonPatches"]) != COMMON_PATCH_COUNT
+        or len(policy["debugPatches"]) != 3
+    ):
         raise ValueError("reduced Runtime patch policy")
     verify_patches(root, policy["commonPatches"], ".github/patches/upstream")
     verify_patches(root, policy["debugPatches"], ".github/patches/debug")

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from qa3_source_cohort import capture_tree, file_digest
+from qa3_source_cohort import COMMON_PATCH_COUNT, capture_tree, file_digest
 from qa3_source_prepare import (
     OLD_URL,
     git,
@@ -43,7 +43,7 @@ def commit(root):
 
 def fixture(root):
     subprocess.run(["git", "init", "-q", str(root)], check=True)
-    common_patch_count = 31
+    common_patch_count = COMMON_PATCH_COUNT
     for i in range(common_patch_count):
         save(root, f"c{i}.txt", "0\n")
     save(root, "build/application.ini.in", OLD_URL + "\n")
@@ -257,7 +257,7 @@ class SourcePreparationTests(unittest.TestCase):
         self.assertEqual(record["ingestion"]["relation"], "verified-ancestor")
         self.assertNotEqual(record["common"]["B"], record["finalTree"])
         self.assertEqual(capture_tree(self.source), final)
-        self.assertEqual(len(record["operations"]), 36)
+        self.assertEqual(len(record["operations"]), COMMON_PATCH_COUNT + 5)
         self.assertEqual((self.source / "c0.txt").read_text(), "2\n")
         self.assertEqual((self.source / "c27.txt").read_text(), "1\n")
         self.assertEqual(
