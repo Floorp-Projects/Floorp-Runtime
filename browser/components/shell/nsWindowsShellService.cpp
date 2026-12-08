@@ -64,6 +64,7 @@
 #include <comutil.h>
 #include <knownfolders.h>
 #include <mbstring.h>
+#include <memory>
 #include <objbase.h>
 #include <propkey.h>
 #include <uiautomation.h>
@@ -1040,7 +1041,7 @@ static nsresult SaveShortcutNoReplace(IPersistFile* aPersist,
   const auto destination = aLocation.shortcutFile->NativePath();
   const DWORD bytes = destination.Length() * sizeof(wchar_t);
   const DWORD bufferSize = sizeof(FILE_RENAME_INFO) + bytes;
-  auto buffer = MakeUnique<uint8_t[]>(bufferSize);
+  auto buffer = std::make_unique<uint8_t[]>(bufferSize);
   auto* renameInfo = reinterpret_cast<FILE_RENAME_INFO*>(buffer.get());
   renameInfo->ReplaceIfExists = FALSE;
   renameInfo->RootDirectory = nullptr;
