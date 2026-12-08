@@ -586,4 +586,14 @@ interface nsIWindowsShellService : nsIShellService
    */
   [implicit_jscontext]
   Promise enumerateInstallShortcuts(in AString aAppUserModelId);
+
+  /**
+   * Like createShortcut, but rejects with NS_ERROR_FILE_ALREADY_EXISTS if the
+   * destination is occupied. A collision leaves the shortcut and log intact.
+   */
+  [implicit_jscontext]
+  Promise createShortcutNoReplace(in nsIFile aBinary,
+    in Array<AString> aArguments, in AString aDescription, in nsIFile aIconFile,
+    in unsigned short aIconIndex, in AString aAppUserModelId,
+    in AString aShortcutFolder, in AString aShortcutRelativePath);
 };

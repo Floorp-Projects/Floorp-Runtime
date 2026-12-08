@@ -23,6 +23,8 @@
 #include "mozilla/intl/Localization.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/ScopeExit.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/widget/WinTaskbar.h"
 #include "mozilla/WindowsVersion.h"
 #include "mozilla/WinHeaderOnlyUtils.h"
@@ -1010,13 +1012,70 @@ struct ShortcutLocations {
   nsCOMPtr<nsIFile> shortcutFile;
 };
 
+static nsresult SaveShortcutNoReplace(IPersistFile* aPersist,
+                                     const ShortcutLocations& aLocation,
+                                     const nsAString& aShortcutRelativePath) {
+  nsCOMPtr<nsIFile> stagingDir;
+  MOZ_TRY(aLocation.shortcutFile->GetParent(getter_AddRefs(stagingDir)));
+  MOZ_TRY(stagingDir->Append(u".floorp-shortcut"_ns));
+  MOZ_TRY(stagingDir->CreateUnique(nsIFile::DIRECTORY_TYPE, 0700));
+  auto removeStagingDir =
+      MakeScopeExit([&] { (void)stagingDir->Remove(false); });
+
+  nsCOMPtr<nsIFile> staged;
+  MOZ_TRY(stagingDir->Clone(getter_AddRefs(staged)));
+  MOZ_TRY(staged->Append(u"shortcut.lnk"_ns));
+  auto removeStaged = MakeScopeExit([&] { (void)staged->Remove(false); });
+  HRESULT hr = aPersist->Save(staged->NativePath().get(), FALSE);
+  NS_ENSURE_HRESULT(hr, NS_ERROR_FAILURE);
+
+  // Rename through the open handle to keep ownership until logging completes.
+  nsAutoHandle handle(CreateFileW(staged->NativePath().get(), DELETE,
+                                  FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr));
+  if (handle == INVALID_HANDLE_VALUE) {
+    return NS_ERROR_FAILURE;
+  }
+
+  const auto destination = aLocation.shortcutFile->NativePath();
+  const DWORD bytes = destination.Length() * sizeof(wchar_t);
+  const DWORD bufferSize = sizeof(FILE_RENAME_INFO) + bytes;
+  auto buffer = MakeUnique<uint8_t[]>(bufferSize);
+  auto* renameInfo = reinterpret_cast<FILE_RENAME_INFO*>(buffer.get());
+  renameInfo->ReplaceIfExists = FALSE;
+  renameInfo->RootDirectory = nullptr;
+  renameInfo->FileNameLength = bytes;
+  memcpy(renameInfo->FileName, destination.get(), bytes);
+  if (!SetFileInformationByHandle(handle, FileRenameInfo, renameInfo,
+                                  bufferSize)) {
+    DWORD error = GetLastError();
+    if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS ||
+        (error == ERROR_ACCESS_DENIED &&
+         GetFileAttributesW(destination.get()) != INVALID_FILE_ATTRIBUTES)) {
+      return NS_ERROR_FILE_ALREADY_EXISTS;
+    }
+    return NS_ERROR_FAILURE;
+  }
+
+  nsresult rv = UpdateShortcutInLog(aLocation.shortcutsLogDir,
+                                    aLocation.folderId, ShortcutsLogChange::Add,
+                                    aShortcutRelativePath);
+  if (NS_FAILED(rv)) {
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    (void)NS_WARN_IF(!SetFileInformationByHandle(
+        handle, FileDispositionInfo, &disposition, sizeof(disposition)));
+  }
+  return rv;
+}
+
 static nsresult CreateShortcutImpl(nsIFile* aBinary,
                                    const CopyableTArray<nsString>& aArguments,
                                    const nsAString& aDescription,
                                    nsIFile* aIconFile, uint16_t aIconIndex,
                                    const nsAString& aAppUserModelId,
                                    const ShortcutLocations& location,
-                                   const nsAString& aShortcutRelativePath) {
+                                   const nsAString& aShortcutRelativePath,
+                                   bool aNoReplace = false) {
   NS_ENSURE_ARG(aBinary);
   NS_ENSURE_ARG(aIconFile);
 
@@ -1025,19 +1084,23 @@ static nsresult CreateShortcutImpl(nsIFile* aBinary,
     return NS_OK;
   }
 
-  nsresult rv =
-      UpdateShortcutInLog(location.shortcutsLogDir, location.folderId,
-                          ShortcutsLogChange::Add, aShortcutRelativePath);
-  NS_ENSURE_SUCCESS(rv, rv);
+  if (!aNoReplace) {
+    MOZ_TRY(UpdateShortcutInLog(location.shortcutsLogDir, location.folderId,
+                               ShortcutsLogChange::Add, aShortcutRelativePath));
+  }
 
   RefPtr<IShellLinkW> link;
-  rv = CreateShellLinkObject(aBinary, aArguments, aDescription, aIconFile,
-                             aIconIndex, aAppUserModelId, getter_AddRefs(link));
-  NS_ENSURE_SUCCESS(rv, rv);
+  MOZ_TRY(CreateShellLinkObject(aBinary, aArguments, aDescription, aIconFile,
+                               aIconIndex, aAppUserModelId,
+                               getter_AddRefs(link)));
 
   RefPtr<IPersistFile> persist;
   HRESULT hr = link->QueryInterface(IID_IPersistFile, getter_AddRefs(persist));
   NS_ENSURE_HRESULT(hr, NS_ERROR_FAILURE);
+
+  if (aNoReplace) {
+    return SaveShortcutNoReplace(persist, location, aShortcutRelativePath);
+  }
 
   hr = persist->Save(location.shortcutFile->NativePath().get(), TRUE);
   NS_ENSURE_HRESULT(hr, NS_ERROR_FAILURE);
@@ -1097,6 +1160,29 @@ nsWindowsShellService::CreateShortcut(nsIFile* aBinary,
                                       const nsAString& aShortcutFolder,
                                       const nsAString& aShortcutRelativePath,
                                       JSContext* aCx, dom::Promise** aPromise) {
+  return CreateShortcutInternal(aBinary, aArguments, aDescription, aIconFile,
+                                aIconIndex, aAppUserModelId, aShortcutFolder,
+                                aShortcutRelativePath, false, aCx, aPromise);
+}
+
+NS_IMETHODIMP
+nsWindowsShellService::CreateShortcutNoReplace(
+    nsIFile* aBinary, const nsTArray<nsString>& aArguments,
+    const nsAString& aDescription, nsIFile* aIconFile, uint16_t aIconIndex,
+    const nsAString& aAppUserModelId, const nsAString& aShortcutFolder,
+    const nsAString& aShortcutRelativePath, JSContext* aCx,
+    dom::Promise** aPromise) {
+  return CreateShortcutInternal(aBinary, aArguments, aDescription, aIconFile,
+                                aIconIndex, aAppUserModelId, aShortcutFolder,
+                                aShortcutRelativePath, true, aCx, aPromise);
+}
+
+nsresult nsWindowsShellService::CreateShortcutInternal(
+    nsIFile* aBinary, const nsTArray<nsString>& aArguments,
+    const nsAString& aDescription, nsIFile* aIconFile, uint16_t aIconIndex,
+    const nsAString& aAppUserModelId, const nsAString& aShortcutFolder,
+    const nsAString& aShortcutRelativePath, bool aNoReplace, JSContext* aCx,
+    dom::Promise** aPromise) {
   if (!NS_IsMainThread()) {
     return NS_ERROR_NOT_SAME_THREAD;
   }
@@ -1133,12 +1219,13 @@ nsWindowsShellService::CreateShortcut(nsIFile* aBinary,
            aDescription = nsString{aDescription}, iconFile, aIconIndex,
            aAppUserModelId = nsString{aAppUserModelId},
            location = std::move(location),
-           aShortcutFolder = nsString{aShortcutFolder},
            aShortcutRelativePath = nsString{aShortcutRelativePath},
+           aNoReplace,
            promiseHolder = std::move(promiseHolder)] {
             nsresult rv = CreateShortcutImpl(
                 binary.get(), aArguments, aDescription, iconFile.get(),
-                aIconIndex, aAppUserModelId, location, aShortcutRelativePath);
+                aIconIndex, aAppUserModelId, location, aShortcutRelativePath,
+                aNoReplace);
 
             NS_DispatchToMainThread(NS_NewRunnableFunction(
                 "CreateShortcut callback",
