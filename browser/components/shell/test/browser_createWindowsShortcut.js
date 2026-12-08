@@ -123,50 +123,6 @@ add_task(async function test_CreateWindowsShortcut() {
   });
 });
 
-add_task(async function test_create_shortcut_without_replacing_existing_link() {
-  const name = "browser_createWindowsShortcut_NoReplace.lnk";
-  const shortcut = Services.dirsvc.get("Progs", Ci.nsIFile);
-  shortcut.append(name);
-  const shellService = Cc["@mozilla.org/toolkit/shell-service;1"].getService(
-    Ci.nsIWindowsShellService
-  );
-  const target = FileTestUtils.getTempFile("program.exe");
-  const create = () =>
-    shellService.createShortcutNoReplace(
-      target,
-      [],
-      "Create Windows shortcut without replacement",
-      target,
-      0,
-      "TESTTEST",
-      "Programs",
-      name
-    );
-
-  await IOUtils.writeUTF8(shortcut.path, "Existing shortcut contents");
-  await Assert.rejects(
-    create(),
-    error => error.result === Cr.NS_ERROR_FILE_ALREADY_EXISTS
-  );
-  is(await IOUtils.readUTF8(shortcut.path), "Existing shortcut contents");
-  ok(!queryShortcutLog(name, "STARTMENU"), "Existing link was not registered");
-  await IOUtils.remove(shortcut.path);
-
-  const results = await Promise.allSettled([create(), create()]);
-  is(results.filter(result => result.status === "fulfilled").length, 1);
-  is(
-    results.find(result => result.status === "rejected").reason.result,
-    Cr.NS_ERROR_FILE_ALREADY_EXISTS
-  );
-  ok(shortcut.exists(), "The winning creation published the shortcut");
-  ok(queryShortcutLog(name, "STARTMENU"), "Only the final name was registered");
-  const children = await IOUtils.getChildren(shortcut.parent.path);
-  is(children.length, 1, "No staging directories remain");
-  await shellService.deleteShortcut("Programs", name);
-  ok(!shortcut.exists(), "The uninstaller path still removes the shortcut");
-  ok(!queryShortcutLog(name, "STARTMENU"), "The log entry was removed");
-});
-
 async function testShortcut({
   shortcutFile,
   relativePath,

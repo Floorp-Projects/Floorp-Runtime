@@ -27,17 +27,6 @@ class nsWindowsShellService : public nsShellService,
 
  protected:
   nsresult LaunchControlPanelDefaultsSelectionUI();
-
- private:
-  nsresult CreateShortcutInternal(nsIFile* aBinary,
-                                  const nsTArray<nsString>& aArguments,
-                                  const nsAString& aDescription,
-                                  nsIFile* aIconFile, uint16_t aIconIndex,
-                                  const nsAString& aAppUserModelId,
-                                  const nsAString& aShortcutFolder,
-                                  const nsAString& aShortcutRelativePath,
-                                  bool aNoReplace, JSContext* aCx,
-                                  mozilla::dom::Promise** aPromise);
 };
 
 #endif  // nswindowsshellservice_h_
