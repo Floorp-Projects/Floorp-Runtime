@@ -1,0 +1,304 @@
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
+--- a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
++++ b/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
+@@ -30,8 +30,10 @@ async function run_test() {
+     name: "New",
+     displayVersion: "version 4",
+     appVersion: "4.0",
++    appVersion2: "4.0.1",
+     platformVersion: "4.0",
+     buildID: "20070811053724",
++    buildID2: "01982f4f-7b80-7000-8000-000000000001",
+     detailsURL: "http://details1/",
+     serviceURL: "http://service1/",
+     installDate: "1238441300314",
+@@ -78,6 +80,17 @@ async function run_test() {
+ 
+   await standardInit();
+ 
++  await waitForUpdateXMLFiles();
++  const serializedUpdates = readFile(getUpdateDirFile(FILE_UPDATES_XML));
++  Assert.ok(
++    serializedUpdates.includes('appVersion2="4.0.1"'),
++    "the serialized update should contain the appVersion2 attribute"
++  );
++  Assert.ok(
++    serializedUpdates.includes('buildID2="01982f4f-7b80-7000-8000-000000000001"'),
++    "the serialized update should contain the buildID2 attribute"
++  );
++
+   Assert.ok(
+     !(await gUpdateManager.getDownloadingUpdate()),
+     "there should not be a downloading update"
+@@ -121,11 +134,21 @@ async function run_test() {
+     "4.0",
+     "the update appVersion attribute" + MSG_SHOULD_EQUAL
+   );
++  Assert.equal(
++    update.appVersion2,
++    "4.0.1",
++    "the update appVersion2 attribute" + MSG_SHOULD_EQUAL
++  );
+   Assert.equal(
+     update.buildID,
+     "20070811053724",
+     "the update buildID attribute" + MSG_SHOULD_EQUAL
+   );
++  Assert.equal(
++    update.buildID2,
++    "01982f4f-7b80-7000-8000-000000000001",
++    "the update buildID2 attribute" + MSG_SHOULD_EQUAL
++  );
+   Assert.equal(
+     update.detailsURL,
+     "http://details1/",
+@@ -526,8 +549,10 @@ async function run_test() {
+ 
+   let attrNames = [
+     "appVersion",
++    "appVersion2",
+     "platformVersion",
+     "buildID",
++    "buildID2",
+     "channel",
+     "detailsURL",
+     "displayVersion",
+@@ -569,6 +594,16 @@ async function run_test() {
+     "4.0",
+     "the platformVersion of the update should be 4.0"
+   );
++  Assert.equal(
++    updateHistory[0].appVersion2,
++    "4.0.1",
++    "the appVersion2 of the update should be 4.0.1"
++  );
++  Assert.equal(
++    updateHistory[0].buildID2,
++    "01982f4f-7b80-7000-8000-000000000001",
++    "the buildID2 of the update should be preserved"
++  );
+ 
+   executeSoon(doTestFinish);
+ }
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
+new file mode 100644
+--- /dev/null
++++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
+@@ -0,0 +1,191 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++async function assertSelectedUpdate(candidates, expected, message) {
++  const patches =
++    getRemotePatchString({ type: "complete" }) +
++    getRemotePatchString({ type: "partial" });
++  gResponseBody = getRemoteUpdatesXMLString(
++    candidates
++      .map(candidate => getRemoteUpdateString(candidate, patches))
++      .join("")
++  );
++  const { updates } = await waitForUpdateCheck(true);
++  const selected = await gAUS.selectUpdate(updates);
++  Assert.equal(selected?.name ?? null, expected, message);
++}
++
++async function run_test() {
++  const resourceHandler = Services.io
++    .getProtocolHandler("resource")
++    .QueryInterface(Ci.nsIResProtocolHandler);
++  resourceHandler.setSubstitution(
++    "noraneko",
++    Services.io.newFileURI(do_get_file("version2-fixture"))
++  );
++  registerCleanupFunction(() => {
++    resourceHandler.setSubstitution("noraneko", null);
++  });
++
++  setupTestCommon();
++  start_httpserver();
++  setUpdateURL(gURLData + gHTTPHandlerPath);
++  setUpdateChannel("test_channel");
++
++  const installed = {
++    appVersion: Services.appinfo.version,
++    buildID: Services.appinfo.appBuildID,
++    appVersion2: "12.21.4",
++    buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd7",
++  };
++  const respin = {
++    ...installed,
++    name: "same Runtime, new Floorp",
++    appVersion2: "12.21.5",
++  };
++  const newGecko = { ...respin, name: "new Gecko", appVersion: "3.0" };
++
++  try {
++    for (const type of ["major", "minor"]) {
++      const older = { ...respin, name: "older", type, appVersion: "2.0" };
++      const newer = { ...newGecko, type };
++      await assertSelectedUpdate(
++        [newer, older],
++        newer.name,
++        `${type}: Gecko order`
++      );
++
++      const lower = { ...newer, name: "12.21.9", appVersion2: "12.21.9" };
++      const higher = { ...newer, name: "12.21.10", appVersion2: "12.21.10" };
++      const unsupported = { ...higher, name: "unsupported", unsupported: true };
++      const legacy = { ...lower, name: "legacy peer", appVersion2: undefined };
++      await assertSelectedUpdate(
++        [higher, legacy, lower, unsupported],
++        higher.name,
++        `${type}: prefer the newest numeric Floorp version among supported peers`
++      );
++      await assertSelectedUpdate(
++        [unsupported, lower, legacy, higher],
++        higher.name,
++        `${type}: candidate ordering does not affect the result`
++      );
++    }
++
++    await assertSelectedUpdate(
++      [newGecko, { ...respin, type: "minor" }],
++      respin.name,
++      "An eligible minor update keeps Gecko's priority over a major update"
++    );
++    const unsupportedMinor = {
++      name: "unsupported minor",
++      type: "minor",
++      appVersion: newGecko.appVersion,
++      unsupported: true,
++    };
++    await assertSelectedUpdate(
++      [unsupportedMinor, newGecko],
++      newGecko.name,
++      "An unsupported minor cannot hide an available Floorp major update"
++    );
++    await assertSelectedUpdate(
++      [unsupportedMinor, { ...newGecko, appVersion2: undefined }],
++      unsupportedMinor.name,
++      "Keep Gecko's priority when both candidates lack a Floorp version"
++    );
++    await assertSelectedUpdate(
++      [respin],
++      respin.name,
++      "Same-Runtime Floorp update"
++    );
++    const sameVersionRebuild = {
++      ...installed,
++      name: "same-version rebuild",
++      buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd8",
++    };
++    await assertSelectedUpdate(
++      [sameVersionRebuild],
++      sameVersionRebuild.name,
++      "Keep accepting a distinct BuildID2 for the same version and Runtime"
++    );
++    await assertSelectedUpdate(
++      [installed],
++      null,
++      "Installed build is not an update"
++    );
++    await assertSelectedUpdate(
++      [{ ...installed, appVersion2: "12.21.3" }],
++      null,
++      "Reject a Floorp downgrade on the current Gecko version"
++    );
++    await assertSelectedUpdate(
++      [{ ...installed, appVersion: "0.9", appVersion2: "12.22.0" }],
++      null,
++      "Reject older Gecko even if Floorp is newer"
++    );
++
++    for (const appVersion2 of [
++      "12.21",
++      "undefined",
++      "12.21.9007199254740992",
++    ]) {
++      await assertSelectedUpdate(
++        [{ ...newGecko, appVersion2 }],
++        null,
++        `Reject malformed appVersion2 ${appVersion2}`
++      );
++    }
++    await assertSelectedUpdate(
++      [{ ...newGecko, appVersion2: undefined, custom1: 'appVersion2=""' }],
++      null,
++      "Reject an explicitly empty appVersion2"
++    );
++    const legacy = { name: "legacy update", appVersion: "2.0" };
++    await assertSelectedUpdate(
++      [legacy],
++      legacy.name,
++      "An update without appVersion2 still uses Gecko ordering"
++    );
++    const legacyPeer = { ...legacy, name: "last legacy candidate" };
++    await assertSelectedUpdate(
++      [legacy, legacyPeer],
++      legacyPeer.name,
++      "Preserve Gecko's tie-breaking for unversioned candidates"
++    );
++    const unsupported = { ...legacy, unsupported: true, name: "unsupported" };
++    await assertSelectedUpdate(
++      [unsupported],
++      unsupported.name,
++      "A lone unsupported update is preserved for the Gecko notification"
++    );
++
++    writeStatusFile(STATE_PENDING);
++    writeFile(getUpdateDirFile(FILE_UPDATE_MAR), "");
++    const pending = getLocalUpdateString(
++      respin,
++      getLocalPatchString({ state: STATE_PENDING })
++    );
++    writeUpdatesToXMLFile(getLocalUpdatesXMLString(pending), true);
++    await reloadUpdateManagerData();
++    await reInitUpdateService();
++    const ready = await gUpdateManager.getReadyUpdate();
++    Assert.equal(
++      ready?.appVersion2,
++      "12.21.5",
++      "Startup keeps the same-Runtime update"
++    );
++
++    await assertSelectedUpdate(
++      [{ ...respin, appVersion2: "12.21.10" }],
++      respin.name,
++      "A newer Floorp update can replace a ready same-Runtime update"
++    );
++    await assertSelectedUpdate(
++      [respin],
++      null,
++      "Do not offer an update identical to the ready same-Runtime update"
++    );
++  } finally {
++    stop_httpserver(doTestFinish);
++  }
++}
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/version2-fixture/modules/NoranekoConstants.sys.mjs b/toolkit/mozapps/update/tests/unit_aus_update/version2-fixture/modules/NoranekoConstants.sys.mjs
+new file mode 100644
+--- /dev/null
++++ b/toolkit/mozapps/update/tests/unit_aus_update/version2-fixture/modules/NoranekoConstants.sys.mjs
+@@ -0,0 +1,8 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++export const NoranekoConstants = {
++  version2: "12.21.4",
++  buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd7",
++};
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
+--- a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
++++ b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
+@@ -69,6 +69,9 @@
+ ]
+ reason = "Feature is Firefox-specific and Windows-specific."
+ 
++["floorpVersionSelection.js"]
++support-files = ["version2-fixture/modules/NoranekoConstants.sys.mjs"]
++
+ ["initWithPendingUpdate.js"]
+ 
+ ["initialStateValidation.js"]
