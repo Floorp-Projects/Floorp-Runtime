@@ -19,7 +19,7 @@ from qa3_build_profile import TARGETS
 
 ROOT = Path(__file__).resolve().parents[3]
 SCOPE = "qa3-preconfigure-source-v1"
-COMMON_PATCH_COUNT = 32
+COMMON_PATCH_COUNT = 33
 
 
 def canonical(value):
