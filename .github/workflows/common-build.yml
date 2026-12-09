@@ -47,6 +47,11 @@ name: Common Build Workflow
         type: boolean
         required: false
         default: false
+      validation_flavor:
+        description: Product identity for an isolated Runtime validation build
+        type: string
+        required: false
+        default: ''
       pgo:
         description: 'Enable Profile-Guided Optimization'
         type: boolean
@@ -228,6 +233,7 @@ jobs:
         env:
             SCCACHE_GHA_ENABLED: 'on'
             SCCACHE_MAX_FRAME_LENGTH: '1048576'
+            FLOORP_RUNTIME_VALIDATION_FLAVOR: ${{ inputs.validation_flavor }}
 
       - name: Verify strict native Debug source policy
         if: inputs.qa3-debug-tests && inputs.native-debug-artifacts

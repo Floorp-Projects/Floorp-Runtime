@@ -22,6 +22,11 @@ permissions:
         required: false
         type: string
         default: ''
+      validation_flavor:
+        description: Optional isolated Linux x86_64 proof for stable, daylight, or starlight
+        type: string
+        required: false
+        default: ''
 
 jobs:
   resolve-build-context:
@@ -35,6 +40,7 @@ jobs:
     name: >-
       Windows x86_64
     needs: resolve-build-context
+    if: inputs.validation_flavor == ''
     uses: ./.github/workflows/wrapper-build-windows.yml
     secrets: inherit
     with:
@@ -47,6 +53,7 @@ jobs:
     name: >-
       Linux x86_64
     needs: resolve-build-context
+    if: inputs.validation_flavor == ''
     uses: ./.github/workflows/wrapper-build-linux.yml
     secrets: inherit
     with:
@@ -59,6 +66,7 @@ jobs:
   linux-aarch64:
     name: Linux aarch64
     needs: resolve-build-context
+    if: inputs.validation_flavor == ''
     uses: ./.github/workflows/wrapper-build-linux.yml
     secrets: inherit
     with:
@@ -72,6 +80,7 @@ jobs:
     name: >-
       Mac build
     needs: resolve-build-context
+    if: inputs.validation_flavor == ''
     uses: ./.github/workflows/wrapper-mac-build.yml
     secrets: inherit
     with:
@@ -140,3 +149,60 @@ jobs:
       platform: Darwin
       arch: aarch64
       runner: macos-15
+
+  channel-linux-x86_64:
+    name: Build isolated ${{ inputs.validation_flavor }} Runtime
+    if: inputs.validation_flavor != ''
+    needs: resolve-build-context
+    uses: ./.github/workflows/common-build.yml
+    with:
+      platform: linux
+      arch: x86_64
+      debug: false
+      pgo: false
+      validation_flavor: ${{ inputs.validation_flavor }}
+      MOZ_BUILD_DATE: ${{ needs.resolve-build-context.outputs.expected-build-id }}
+
+  verify-channel-linux-x86_64:
+    name: Verify isolated ${{ inputs.validation_flavor }} Runtime
+    needs: channel-linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows/scripts
+      - name: Verify exact archive and observe compiled identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.channel-linux-x86_64.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.channel-linux-x86_64.outputs.artifact-digest }}
+          EXPECTED_BUILD_ID: ${{ needs.channel-linux-x86_64.outputs.expected-build-id }}
+          FLAVOR: ${{ inputs.validation_flavor }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          digest="${ARTIFACT_DIGEST#sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          root="$(mktemp -d "$RUNNER_TEMP/runtime-identity.XXXXXXXX")"
+          zip="$root/artifact.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"
+          unset GH_TOKEN
+          printf '%s  %s\n' "$digest" "$zip" | sha256sum --check --status
+          package=floorp-linux-x86_64-moz-artifact.tar.xz
+          [[ "$(unzip -Z1 "$zip")" == "$package" ]]
+          unzip -p "$zip" "$package" > "$root/$package"
+          tar -xf "$root/$package" -C "$root"
+          mapfile -t binaries < <(find "$root" -type f -name floorp -perm /111 -print)
+          [[ "${#binaries[@]}" == 1 ]]
+          python3 .github/workflows/scripts/verify_runtime_product.py \
+            --binary "${binaries[0]}" --flavor "$FLAVOR" \
+            --expected-build-id "$EXPECTED_BUILD_ID" --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "sha256:$digest" --output "$RUNNER_TEMP/runtime-product-observation.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-product-observation-linux-x86_64
+          path: ${{ runner.temp }}/runtime-product-observation.json
+          if-no-files-found: error
