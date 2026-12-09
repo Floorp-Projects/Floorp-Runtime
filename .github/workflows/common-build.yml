@@ -33,6 +33,10 @@ name: Common Build Workflow
         type: boolean
         required: false
         default: false
+      firefox-pr-tests:
+        description: 'Package the strict Linux x64 Debug Runtime and Firefox tests for Floorp PRs'
+        type: boolean
+        default: false
       native-debug-artifacts:
         description: 'Versioned Linux x64 native Debug artifact for first-party consumers'
         type: boolean
@@ -86,9 +90,10 @@ name: Common Build Workflow
 jobs:
   build:
     name: Build ${{ inputs.platform }}-${{ inputs.arch }}
-    runs-on: ${{ inputs.qa3-debug-tests && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ (inputs.qa3-debug-tests || inputs.firefox-pr-tests) && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 360
     env:
+      FLOORP_FIREFOX_PR_TESTS: ${{ toJSON(inputs.firefox-pr-tests) }}
       RUNTIME_NATIVE_DEBUG_VALIDATION: ${{ toJSON(inputs.native-debug-validation) }}
       RUNTIME_NATIVE_DEBUG_ARTIFACTS: ${{ toJSON(inputs.native-debug-artifacts) }}
     outputs:
@@ -126,6 +131,10 @@ jobs:
         with:
           submodules: >-
             ${{ inputs.platform == 'mac' && 'recursive' || 'true' }}
+
+      - name: Validate Daily Firefox test build inputs
+        if: inputs.firefox-pr-tests && (inputs.platform != 'linux' || inputs.arch != 'x86_64' || !inputs.debug || inputs.pgo || inputs.qa3-debug-tests)
+        run: exit 1
 
       - name: Reject incomplete native Debug route
         if: (inputs.native-debug-artifacts && !inputs.qa3-debug-tests) || (inputs.native-debug-validation && (!inputs.native-debug-artifacts || !inputs.qa3-debug-tests))
@@ -257,6 +266,16 @@ jobs:
         run: |
           python3 .github/workflows/scripts/record_runtime_source.py \
             --output "$HOME/output/floorp-${PLATFORM}-${ARCH}-moz-artifact-bundle/runtime-source-provenance.json"
+
+      - name: Upload the Daily Firefox PR test bundle
+        if: inputs.firefox-pr-tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-pr-debug-linux-x86_64
+          path: ${{ runner.temp }}/firefox-pr-tests-linux-x86_64.tar
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
       - name: Package same-OBJDIR Debug test support
         if: inputs.qa3-debug-tests

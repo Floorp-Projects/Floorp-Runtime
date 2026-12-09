@@ -73,6 +73,9 @@ jobs:
       debug: ${{ github.event.schedule == '0 18 * * *' || github.event.inputs.debug == 'true' }}
       pgo: ${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' }}
       arch: x86_64
+      firefox-pr-tests: >-
+        ${{ github.event.schedule == '0 18 * * *' ||
+            (inputs.debug == true && inputs.pgo == false) }}
       MOZ_BUILD_DATE: >-
         ${{ needs.resolve-build-context.outputs.expected-build-id }}
 
@@ -479,6 +482,62 @@ jobs:
           protocol: ftps
           local-dir: ftp-upload/
           server-dir: /public_html/floorp-runtime-builds/
+
+  publish-debug-release:
+    name: Publish Daily Debug assets
+    needs:
+      - verify-windows-x86_64
+      - verify-linux-x86_64
+      - verify-linux-aarch64
+      - verify-mac-x86_64
+      - verify-mac-aarch64
+    if: >-
+      ${{ inputs.validation_only != true &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          (github.event.schedule == '0 18 * * *' ||
+           (inputs.debug == true && inputs.pgo == false)) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: floorp-*-moz-artifact
+          path: artifacts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firefox-pr-debug-linux-x86_64
+          path: release-assets
+
+      - name: Package platform downloads
+        run: |
+          set -euo pipefail
+          for platform in windows-x86_64 linux-x86_64 linux-aarch64 mac-universal; do
+            (cd "artifacts/floorp-$platform-moz-artifact" &&
+              zip -q -0 -r "$GITHUB_WORKSPACE/release-assets/$platform-artifacts.zip" .)
+          done
+
+      - name: Create Daily Debug release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: daily-debug-${{ github.run_number }}-${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
+          name: Daily Debug Build ${{ github.run_number }}
+          body: Build artifacts from ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          draft: true
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/windows-x86_64-artifacts.zip
+            release-assets/linux-x86_64-artifacts.zip
+            release-assets/linux-aarch64-artifacts.zip
+            release-assets/mac-universal-artifacts.zip
+            release-assets/firefox-pr-tests-linux-x86_64.tar
+
+      - name: Publish the complete Debug release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "daily-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
 
   publish-release:
     name: Publish Release Assets

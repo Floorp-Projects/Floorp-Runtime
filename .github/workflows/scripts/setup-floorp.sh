@@ -41,7 +41,9 @@ fi
 cd "$GITHUB_WORKSPACE"
 
 # Apply debug patches if in debug mode
-if [[ "$DEBUG" == "true" && "${RUNTIME_NATIVE_DEBUG_ARTIFACTS:-false}" == "true" ]]; then
+if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
+  python3 .github/workflows/scripts/runtime_native_debug.py verify-product --source "$GITHUB_WORKSPACE"
+elif [[ "$DEBUG" == "true" && "${RUNTIME_NATIVE_DEBUG_ARTIFACTS:-false}" == "true" ]]; then
   python3.12 .github/workflows/scripts/runtime_native_debug.py strict-setup \
     --source "$GITHUB_WORKSPACE" --platform "$PLATFORM" --arch "$ARCH" \
     --debug "$DEBUG" --pgo "$PGO" --mode "$PGO_MODE"
@@ -129,6 +131,9 @@ fi
 # Debug
 if [[ "$DEBUG" == "true" ]]; then
   echo "ac_add_options --enable-debug" >> mozconfig
+  if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
+    printf '%s\n' 'ac_add_options --enable-tests' 'ac_add_options --enable-logrefcnt' >> mozconfig
+  fi
 
   # On Mac, disable the content sandbox for opening Flat Omni.ja in debug builds
   if [[ "$PLATFORM" == "mac" ]]; then
