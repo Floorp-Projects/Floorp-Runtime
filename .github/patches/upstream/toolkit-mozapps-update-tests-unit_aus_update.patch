@@ -1,7 +1,7 @@
 diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
 --- a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js
-@@ -30,8 +30,10 @@ async function run_test() {
+@@ -30,8 +30,10 @@
      name: "New",
      displayVersion: "version 4",
      appVersion: "4.0",
@@ -12,7 +12,7 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/
      detailsURL: "http://details1/",
      serviceURL: "http://service1/",
      installDate: "1238441300314",
-@@ -78,6 +80,17 @@ async function run_test() {
+@@ -78,6 +80,17 @@
  
    await standardInit();
  
@@ -30,29 +30,27 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/
    Assert.ok(
      !(await gUpdateManager.getDownloadingUpdate()),
      "there should not be a downloading update"
-@@ -121,11 +134,21 @@ async function run_test() {
-     "4.0",
+@@ -121,9 +134,19 @@
      "the update appVersion attribute" + MSG_SHOULD_EQUAL
    );
-+  Assert.equal(
+   Assert.equal(
 +    update.appVersion2,
 +    "4.0.1",
 +    "the update appVersion2 attribute" + MSG_SHOULD_EQUAL
 +  );
-   Assert.equal(
++  Assert.equal(
      update.buildID,
      "20070811053724",
      "the update buildID attribute" + MSG_SHOULD_EQUAL
-   );
++  );
 +  Assert.equal(
 +    update.buildID2,
 +    "01982f4f-7b80-7000-8000-000000000001",
 +    "the update buildID2 attribute" + MSG_SHOULD_EQUAL
-+  );
+   );
    Assert.equal(
      update.detailsURL,
-     "http://details1/",
-@@ -526,8 +549,10 @@ async function run_test() {
+@@ -526,8 +549,10 @@
  
    let attrNames = [
      "appVersion",
@@ -63,10 +61,11 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/
      "channel",
      "detailsURL",
      "displayVersion",
-@@ -569,6 +594,16 @@ async function run_test() {
+@@ -568,6 +593,16 @@
+     updateHistory[0].platformVersion,
      "4.0",
      "the platformVersion of the update should be 4.0"
-   );
++  );
 +  Assert.equal(
 +    updateHistory[0].appVersion2,
 +    "4.0.1",
@@ -76,15 +75,30 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/updateManagerXML.js b/
 +    updateHistory[0].buildID2,
 +    "01982f4f-7b80-7000-8000-000000000001",
 +    "the buildID2 of the update should be preserved"
-+  );
+   );
  
    executeSoon(doTestFinish);
- }
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
+--- a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
++++ b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
+@@ -69,6 +69,12 @@
+ ]
+ reason = "Feature is Firefox-specific and Windows-specific."
+ 
++["floorpChannelVersion.js"]
++support-files = ["floorp-channel-machine-versions.json"]
++
++["floorpVersionSelection.js"]
++support-files = ["version2-fixture/modules/NoranekoConstants.sys.mjs"]
++
+ ["initWithPendingUpdate.js"]
+ 
+ ["initialStateValidation.js"]
 diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
 new file mode 100644
 --- /dev/null
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,238 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -103,6 +117,39 @@ new file mode 100644
 +  Assert.equal(selected?.name ?? null, expected, message);
 +}
 +
++async function assertExperimentalUpdateSelection(product, installed) {
++  const base = product === "daylight" ? "12.21.5-daylight" : "0.1.0-starlight";
++  const respin = {
++    ...installed,
++    name: "same Runtime, new snapshot sequence",
++    appVersion2: `${base}.457`,
++  };
++  await assertSelectedUpdate([respin], respin.name, "Same-Runtime respin");
++
++  const newGecko = { ...respin, name: "new Gecko", appVersion: "162.0b1" };
++  await assertSelectedUpdate([newGecko], newGecko.name, "Firefox beta version");
++
++  for (const [message, overrides] of [
++    ["Sequence retry with a new BuildID2", {
++      appVersion2: installed.appVersion2,
++      buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd8",
++    }],
++    ["Older sequence with newer Gecko", {
++      appVersion2: `${base}.455`, appVersion: "162.0b1",
++    }],
++    ["Gecko downgrade with newer sequence", { appVersion: "0.9" }],
++    ["Missing product version", { appVersion2: undefined }],
++    ["Stable product", { appVersion2: "12.22.0" }],
++    ["Other snapshot product", {
++      appVersion2: product === "daylight"
++        ? "0.1.0-starlight.457"
++        : "12.21.5-daylight.457",
++    }],
++  ]) {
++    await assertSelectedUpdate([{ ...respin, ...overrides }], null, message);
++  }
++}
++
 +async function run_test() {
 +  const resourceHandler = Services.io
 +    .getProtocolHandler("resource")
@@ -115,6 +162,16 @@ new file mode 100644
 +    resourceHandler.setSubstitution("noraneko", null);
 +  });
 +
++  const { NoranekoConstants } = ChromeUtils.importESModule(
++    "resource://noraneko/modules/NoranekoConstants.sys.mjs"
++  );
++  const product = AppConstants.MOZ_UPDATE_CHANNEL;
++  const experimental = product === "daylight" || product === "starlight";
++  if (experimental) {
++    NoranekoConstants.version2 = product === "daylight"
++      ? "12.21.5-daylight.456"
++      : "0.1.0-starlight.456";
++  }
 +  setupTestCommon();
 +  start_httpserver();
 +  setUpdateURL(gURLData + gHTTPHandlerPath);
@@ -123,8 +180,8 @@ new file mode 100644
 +  const installed = {
 +    appVersion: Services.appinfo.version,
 +    buildID: Services.appinfo.appBuildID,
-+    appVersion2: "12.21.4",
-+    buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd7",
++    appVersion2: NoranekoConstants.version2,
++    buildID2: NoranekoConstants.buildID2,
 +  };
 +  const respin = {
 +    ...installed,
@@ -134,6 +191,10 @@ new file mode 100644
 +  const newGecko = { ...respin, name: "new Gecko", appVersion: "3.0" };
 +
 +  try {
++    if (experimental) {
++      await assertExperimentalUpdateSelection(product, installed);
++      return;
++    }
 +    for (const type of ["major", "minor"]) {
 +      const older = { ...respin, name: "older", type, appVersion: "2.0" };
 +      const newer = { ...newGecko, type };
@@ -289,16 +350,300 @@ new file mode 100644
 +  version2: "12.21.4",
 +  buildID2: "01a232a2-a086-72eb-94bf-e2e2b9cddcd7",
 +};
-diff --git a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
---- a/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
-+++ b/toolkit/mozapps/update/tests/unit_aus_update/xpcshell.toml
-@@ -69,6 +69,9 @@
- ]
- reason = "Feature is Firefox-specific and Windows-specific."
- 
-+["floorpVersionSelection.js"]
-+support-files = ["version2-fixture/modules/NoranekoConstants.sys.mjs"]
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpChannelVersion.js b/toolkit/mozapps/update/tests/unit_aus_update/floorpChannelVersion.js
+new file mode 100644
+--- /dev/null
++++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpChannelVersion.js
+@@ -0,0 +1,21 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 +
- ["initWithPendingUpdate.js"]
- 
- ["initialStateValidation.js"]
++const { classifyFloorpUpdate, parseFloorpMachineVersion } =
++  ChromeUtils.importESModule("resource://gre/modules/FloorpUpdateVersion.sys.mjs");
++
++add_task(async function sharedChannelVersionContract() {
++  const path = do_get_file("floorp-channel-machine-versions.json").path;
++  const { parseCases, orderCases } = JSON.parse(await IOUtils.readUTF8(path));
++  for (const { name, version, channel, base, sequence } of parseCases) {
++    Assert.deepEqual(
++      parseFloorpMachineVersion(version),
++      channel === null ? null : { channel, base, sequence },
++      name
++    );
++  }
++  for (const { name, local, remote, comparison } of orderCases) {
++    Assert.equal(classifyFloorpUpdate(local, remote), comparison, name);
++  }
++});
+diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json b/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json
+new file mode 100644
+--- /dev/null
++++ b/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json
+@@ -0,0 +1,266 @@
++{
++  "parseCases": [
++    {
++      "name": "Stable product version",
++      "version": "12.21.5",
++      "channel": "stable",
++      "base": "12.21.5",
++      "sequence": null
++    },
++    {
++      "name": "Daylight snapshot",
++      "version": "12.21.5-daylight.456",
++      "channel": "daylight",
++      "base": "12.21.5",
++      "sequence": "456"
++    },
++    {
++      "name": "Starlight snapshot",
++      "version": "0.1.0-starlight.123",
++      "channel": "starlight",
++      "base": "0.1.0",
++      "sequence": "123"
++    },
++    {
++      "name": "Sequence beyond Windows file version component",
++      "version": "12.21.5-daylight.65536",
++      "channel": "daylight",
++      "base": "12.21.5",
++      "sequence": "65536"
++    },
++    {
++      "name": "Sequence beyond JS safe integers",
++      "version": "0.1.0-starlight.9007199254740993",
++      "channel": "starlight",
++      "base": "0.1.0",
++      "sequence": "9007199254740993"
++    },
++    {
++      "name": "Unapproved Starlight epoch",
++      "version": "0.2.0-starlight.123",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Stable version used as Starlight epoch",
++      "version": "12.21.5-starlight.123",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Zero sequence",
++      "version": "0.1.0-starlight.0",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Negative sequence",
++      "version": "0.1.0-starlight.-1",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Sequence with leading zero",
++      "version": "12.21.5-daylight.0456",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Missing sequence",
++      "version": "12.21.5-daylight",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Extra sequence component",
++      "version": "0.1.0-starlight.123.1",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Noncanonical base",
++      "version": "12.021.5-daylight.456",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Missing base component",
++      "version": "12.21-daylight.456",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Uppercase channel",
++      "version": "12.21.5-Daylight.456",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Unknown channel",
++      "version": "12.21.5-beta.456",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Build metadata",
++      "version": "12.21.5-daylight.456+build",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Display composition",
++      "version": "12.21.5-daylight.456@162.0b1",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Firefox beta is a separate field",
++      "version": "162.0b1",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    },
++    {
++      "name": "Whitespace",
++      "version": "12.21.5-daylight.456\n",
++      "channel": null,
++      "base": null,
++      "sequence": null
++    }
++  ],
++  "orderCases": [
++    {
++      "name": "Stable patch upgrade",
++      "local": "12.21.4",
++      "remote": "12.21.5",
++      "comparison": 1
++    },
++    {
++      "name": "Stable patch downgrade",
++      "local": "12.21.5",
++      "remote": "12.21.4",
++      "comparison": -1
++    },
++    {
++      "name": "Stable same version",
++      "local": "12.21.5",
++      "remote": "12.21.5",
++      "comparison": 0
++    },
++    {
++      "name": "Daylight same-day respin crosses a digit boundary",
++      "local": "12.21.5-daylight.9",
++      "remote": "12.21.5-daylight.10",
++      "comparison": 1
++    },
++    {
++      "name": "Daylight Runtime-only respin",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.21.5-daylight.457",
++      "comparison": 1
++    },
++    {
++      "name": "Starlight retry",
++      "local": "0.1.0-starlight.123",
++      "remote": "0.1.0-starlight.123",
++      "comparison": 0
++    },
++    {
++      "name": "Starlight older sequence",
++      "local": "0.1.0-starlight.123",
++      "remote": "0.1.0-starlight.122",
++      "comparison": -1
++    },
++    {
++      "name": "Starlight sequence retains full precision",
++      "local": "0.1.0-starlight.9007199254740992",
++      "remote": "0.1.0-starlight.9007199254740993",
++      "comparison": 1
++    },
++    {
++      "name": "Daylight newer base and sequence",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.22.0-daylight.457",
++      "comparison": 1
++    },
++    {
++      "name": "Daylight base downgrade with higher sequence",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.21.4-daylight.457",
++      "comparison": -1
++    },
++    {
++      "name": "Daylight sequence reset with newer base",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.22.0-daylight.1",
++      "comparison": -1
++    },
++    {
++      "name": "Daylight sequence reuse with newer base",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.22.0-daylight.456",
++      "comparison": -1
++    },
++    {
++      "name": "Stable to Daylight",
++      "local": "12.21.5",
++      "remote": "12.22.0-daylight.456",
++      "comparison": null
++    },
++    {
++      "name": "Daylight to Stable",
++      "local": "12.21.5-daylight.456",
++      "remote": "12.22.0",
++      "comparison": null
++    },
++    {
++      "name": "Daylight to Starlight",
++      "local": "12.21.5-daylight.456",
++      "remote": "0.1.0-starlight.457",
++      "comparison": null
++    },
++    {
++      "name": "Starlight to Daylight",
++      "local": "0.1.0-starlight.123",
++      "remote": "12.21.5-daylight.456",
++      "comparison": null
++    },
++    {
++      "name": "Starlight to Stable",
++      "local": "0.1.0-starlight.123",
++      "remote": "12.21.5",
++      "comparison": null
++    },
++    {
++      "name": "Starlight to unapproved epoch",
++      "local": "0.1.0-starlight.123",
++      "remote": "0.2.0-starlight.124",
++      "comparison": null
++    },
++    {
++      "name": "Malformed remote",
++      "local": "12.21.5",
++      "remote": "12.22.0-extra",
++      "comparison": null
++    },
++    {
++      "name": "Malformed local",
++      "local": "12.21.5-daylight.01",
++      "remote": "12.21.5-daylight.456",
++      "comparison": null
++    }
++  ]
++}
