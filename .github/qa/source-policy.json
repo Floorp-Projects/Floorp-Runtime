@@ -47,6 +47,10 @@
       "sha256": "89c89e3a536d15812ac2350be19b8e6f3cf0031bae1c05b6435d7a894c47fafa"
     },
     {
+      "path": ".github/patches/upstream/linux-pwa-taskbar-tabs.patch",
+      "sha256": "6925aa84ba37bda8f6fb10ffbc63be471d5a4eec119d18456a56a38948b6c608"
+    },
+    {
       "path": ".github/patches/upstream/macos-app-shim-pwa-input-and-compositor.patch",
       "sha256": "fa96b4837799ae355cd6f7e712d26d389502f30ccc535f7d9fcca27d7ac4dffd"
     },
