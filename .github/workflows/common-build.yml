@@ -275,6 +275,7 @@ jobs:
           path: ${{ runner.temp }}/firefox-pr-tests-linux-x86_64.tar
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
 
       - name: Package same-OBJDIR Debug test support
         if: inputs.qa3-debug-tests
