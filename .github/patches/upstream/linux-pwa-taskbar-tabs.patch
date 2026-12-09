@@ -1,0 +1,297 @@
+Backport GTK window class updates from Firefox bug 2021458 (3d938aab567a).
+Reuse Taskbar Tabs window opening and class updates for Floorp web apps.
+
+diff --git a/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs b/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
+index 7e916b5..b8ba4aa 100644
+--- a/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
++++ b/browser/components/taskbartabs/TaskbarTabsWindowManager.sys.mjs
+@@ -11,6 +11,7 @@ let lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
++  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+   TaskbarTabsUtils:
+     "moz-src:///browser/components/taskbartabs/TaskbarTabsUtils.sys.mjs",
+ });
+@@ -20,6 +21,15 @@ XPCOMUtils.defineLazyServiceGetters(lazy, {
+   WinTaskbar: ["@mozilla.org/windows-taskbar;1", Ci.nsIWinTaskbar],
+ });
+ 
++// GNOME Shell reloads its desktop entries five seconds after the applications
++// directories stop changing. Allow time for the asynchronous reload.
++XPCOMUtils.defineLazyPreferenceGetter(
++  lazy,
++  "gnomeShellDelayMs",
++  "browser.taskbarTabs.gnomeShellDelayMs",
++  7000
++);
++
+ ChromeUtils.defineLazyGetter(lazy, "logConsole", () => {
+   return console.createInstance({
+     logModule: "TaskbarTabs",
+@@ -84,20 +94,39 @@ export class TaskbarTabsWindowManager {
+    * @returns {Promise<DOMWindow>} The newly-created Taskbar Tab window.
+    */
+   async openWindow(aTaskbarTab, aIcon) {
++    return await this.#openTaskbarTab(aTaskbarTab, aIcon);
++  }
++
++  /**
++   * Uses the Taskbar Tabs window arguments and tracking for an app whose
++   * chrome initialization and navigation are managed by Floorp.
++   */
++  async openExternalAppWindow(aTaskbarTab, aExtraOptions, aFeatures) {
++    return await this.#openTaskbarTab(aTaskbarTab, null, {
++      extraOptions: aExtraOptions,
++      features: aFeatures,
++    });
++  }
++
++  async #openTaskbarTab(aTaskbarTab, aIcon, aExternalApp) {
+     let url = Cc["@mozilla.org/supports-string;1"].createInstance(
+       Ci.nsISupportsString
+     );
+     url.data = aTaskbarTab.startUrl;
+ 
+-    let extraOptions = Cc["@mozilla.org/hash-property-bag;1"].createInstance(
+-      Ci.nsIWritablePropertyBag2
+-    );
++    let extraOptions =
++      aExternalApp?.extraOptions ??
++      Cc["@mozilla.org/hash-property-bag;1"].createInstance(
++        Ci.nsIWritablePropertyBag2
++      );
+     extraOptions.setPropertyAsAString("taskbartab", aTaskbarTab.id);
+     if (AppConstants.platform === "linux") {
+-      extraOptions.setPropertyAsAString(
+-        "taskbartabclass",
+-        getLinuxWindowClass(aTaskbarTab)
+-      );
++      if (!aExternalApp || aTaskbarTab.shortcutRelativePath) {
++        extraOptions.setPropertyAsAString(
++          "taskbartabclass",
++          getLinuxWindowClass(aTaskbarTab)
++        );
++      }
+     }
+ 
+     let userContextId = Cc["@mozilla.org/supports-PRUint32;1"].createInstance(
+@@ -121,7 +150,33 @@ export class TaskbarTabsWindowManager {
+     if (AppConstants.platform === "win") {
+       this.#focusWindowsForTaskbarTab(aTaskbarTab);
+     }
+-    return await this.#openWindow(aTaskbarTab, args, aIcon);
++    return await this.#openWindow(aTaskbarTab, args, aIcon, aExternalApp);
++  }
++
++  /**
++   * Assigns the desktop entry's window class after pinning. On GNOME, allow
++   * the Shell to discover the desktop entry before asking it to reclassify.
++   */
++  applyWindowClass(aTaskbarTab, aIsRegistered) {
++    if (AppConstants.platform !== "linux") {
++      return;
++    }
++
++    let apply = () => {
++      if (!aIsRegistered()) {
++        return;
++      }
++      let windowClass = getLinuxWindowClass(aTaskbarTab);
++      for (let win of this.getWindowsForId(aTaskbarTab.id)) {
++        win.document.documentElement.setAttribute("windowclass", windowClass);
++      }
++    };
++
++    if (Services.appinfo.isGnomeDesktopEnvironment && lazy.gnomeShellDelayMs) {
++      lazy.setTimeout(apply, lazy.gnomeShellDelayMs);
++    } else {
++      apply();
++    }
+   }
+ 
+   /**
+@@ -156,15 +211,19 @@ export class TaskbarTabsWindowManager {
+    * @returns {Promise<DOMWindow>} Resolves once window has opened and tab count
+    * has been incremented.
+    */
+-  async #openWindow(aTaskbarTab, aArgs, aIcon) {
++  async #openWindow(aTaskbarTab, aArgs, aIcon, aExternalApp) {
+     let win = await lazy.BrowserWindowTracker.promiseOpenWindow({
+       args: aArgs,
+-      features: kTaskbarTabsWindowFeatures,
++      features: aExternalApp?.features ?? kTaskbarTabsWindowFeatures,
+       all: false,
+     });
+ 
+     this.#trackWindow(aTaskbarTab.id, win);
+ 
++    if (aExternalApp) {
++      return win;
++    }
++
+     if (AppConstants.platform === "win") {
+       lazy.WindowsUIUtils.setWindowIcon(win, aIcon, aIcon);
+ 
+diff --git a/dom/xul/ChromeObserver.cpp b/dom/xul/ChromeObserver.cpp
+index 344de1a..343d060 100644
+--- a/dom/xul/ChromeObserver.cpp
++++ b/dom/xul/ChromeObserver.cpp
+@@ -31,6 +31,10 @@ void ChromeObserver::Init() {
+   uint32_t i = 0;
+   while (BorrowedAttrInfo info = rootElement->GetAttrInfoAt(i++)) {
+     const nsAttrName* name = info.mName;
++    if (name->Equals(nsGkAtoms::windowclass)) {
++      // Handled along with windowtype in SyncOneShotAttributesToWidget.
++      continue;
++    }
+     AttributeChanged(rootElement, name->NamespaceID(), name->LocalName(),
+                      AttrModType::Addition, nullptr);
+   }
+@@ -80,6 +84,9 @@ void ChromeObserver::AttributeChanged(dom::Element* aElement,
+   if (aName == nsGkAtoms::icon) {
+     RecomputeIcon(*aElement);
+   }
++  if (aName == nsGkAtoms::windowclass && aModType != AttrModType::Removal) {
++    UpdateWindowClass(*aElement);
++  }
+   if (aName == nsGkAtoms::localedir) {
+     // if the localedir changed on the root element, reset the document
+     // direction
+@@ -104,6 +111,14 @@ void ChromeObserver::RecomputeIcon(Element& aElement) {
+   }
+ }
+ 
++void ChromeObserver::UpdateWindowClass(Element& aElement) {
++  if (RefPtr mainWidget = GetWindowWidget()) {
++    nsAutoString value;
++    aElement.GetAttr(nsGkAtoms::windowclass, value);
++    mainWidget->UpdateWindowClass(value);
++  }
++}
++
+ void ChromeObserver::SetMica(bool aEnable) {
+   if (RefPtr mainWidget = GetWindowWidget()) {
+     mainWidget->SetMicaBackdrop(aEnable);
+diff --git a/dom/xul/ChromeObserver.h b/dom/xul/ChromeObserver.h
+index edbdbba..3dc1708 100644
+--- a/dom/xul/ChromeObserver.h
++++ b/dom/xul/ChromeObserver.h
+@@ -30,6 +30,7 @@ class ChromeObserver final : public nsStubMutationObserver {
+   void SetCustomTitlebar(bool);
+   void SetMica(bool);
+   void RecomputeIcon(Element&);
++  void UpdateWindowClass(Element&);
+   ~ChromeObserver() = default;
+   // A weak pointer cleared when the element will be destroyed.
+   Document* MOZ_NON_OWNING_REF mDocument;
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index 6c033f0..ed95baf 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -1664,6 +1664,16 @@ nsXULAppInfo::GetDesktopEnvironment(nsACString& aDesktopEnvironment) {
+   return NS_OK;
+ }
+ 
++NS_IMETHODIMP
++nsXULAppInfo::GetIsGnomeDesktopEnvironment(bool* aResult) {
++#ifdef MOZ_WIDGET_GTK
++  *aResult = IsGnomeDesktopEnvironment();
++#else
++  *aResult = false;
++#endif
++  return NS_OK;
++}
++
+ NS_IMETHODIMP
+ nsXULAppInfo::GetIsWayland(bool* aResult) {
+ #ifdef MOZ_WIDGET_GTK
+diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index 5cc1786..af0ebef 100644
+--- a/widget/gtk/nsWindow.cpp
++++ b/widget/gtk/nsWindow.cpp
+@@ -4802,6 +4802,15 @@ void nsWindow::SetWindowClass(const nsAString& xulWinType,
+   RefreshWindowClass();
+ }
+ 
++void nsWindow::UpdateWindowClass(const nsAString& aXulWinClass) {
++  if (!mShell) {
++    return;
++  }
++
++  CopyUTF16toUTF8(aXulWinClass, mGtkWindowAppClass);
++  RefreshWindowClass();
++}
++
+ nsAutoCString nsWindow::GetDebugTag() const {
+   nsAutoCString tag;
+   tag.AppendPrintf("[%p]", this);
+diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
+index 7ca6a9f..af1f34f 100644
+--- a/widget/gtk/nsWindow.h
++++ b/widget/gtk/nsWindow.h
+@@ -269,6 +269,7 @@ class nsWindow : public nsIWidget {
+   void SetIcon(const nsAString& aIconSpec) override;
+   void SetWindowClass(const nsAString& xulWinType, const nsAString& xulWinClass,
+                       const nsAString& xulWinName) override;
++  void UpdateWindowClass(const nsAString& aXulWinClass) override;
+   LayoutDeviceIntPoint WidgetToScreenOffset() override;
+   DesktopIntPoint WidgetToScreenOffsetUnscaled();
+   void CaptureRollupEvents(bool aDoCapture) override;
+diff --git a/widget/nsIWidget.h b/widget/nsIWidget.h
+index 66bc9ac..c11bf4c 100644
+--- a/widget/nsIWidget.h
++++ b/widget/nsIWidget.h
+@@ -1565,6 +1565,13 @@ class nsIWidget : public nsSupportsWeakReference {
+                               const nsAString& xulWinClass,
+                               const nsAString& xulWinName) {}
+ 
++  /**
++   * Changes the window class given to SetWindowClass, leaving the window type
++   * and name as they are. Used when the window class changes after the window
++   * has been shown.
++   */
++  virtual void UpdateWindowClass(const nsAString& aXulWinClass) {}
++
+   virtual void SetIsEarlyBlankWindow(bool) {}
+ 
+   /**
+diff --git a/xpcom/ds/StaticAtoms.py b/xpcom/ds/StaticAtoms.py
+index 281b551..679da97 100644
+--- a/xpcom/ds/StaticAtoms.py
++++ b/xpcom/ds/StaticAtoms.py
+@@ -1399,6 +1399,7 @@ STATIC_ATOMS = [
+     Atom("willChange", "will-change"),
+     Atom("window", "window"),
+     Atom("headerWindowTarget", "window-target"),
++    Atom("windowclass", "windowclass"),
+     Atom("windowtype", "windowtype"),
+     Atom("withParam", "with-param"),
+     Atom("wrap", "wrap"),
+diff --git a/xpcom/system/nsIXULRuntime.idl b/xpcom/system/nsIXULRuntime.idl
+index 90f147e..013b815 100644
+--- a/xpcom/system/nsIXULRuntime.idl
++++ b/xpcom/system/nsIXULRuntime.idl
+@@ -339,6 +339,9 @@ interface nsIXULRuntime : nsISupports
+   /** Returns the desktop environment identifier. Only meaningful on GTK */
+   readonly attribute ACString desktopEnvironment;
+ 
++  /** Whether the desktop environment is GNOME. Only meaningful on GTK */
++  readonly attribute boolean isGnomeDesktopEnvironment;
++
+   /** Whether we use Wayland. Only meaningful on GTK */
+   readonly attribute boolean isWayland;
+ 
+diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
+index ffc6812..08fe89c 100644
+--- a/xpfe/appshell/AppWindow.cpp
++++ b/xpfe/appshell/AppWindow.cpp
+@@ -1434,7 +1434,7 @@ void AppWindow::SyncOneShotAttributesToWidget() {
+   // "windowtype", "windowclass", "windowname" attributes
+   nsAutoString windowClassAttr, windowNameAttr;
+   windowElement->GetAttr(nsGkAtoms::windowtype, attr);
+-  windowElement->GetAttribute(u"windowclass"_ns, windowClassAttr);
++  windowElement->GetAttr(nsGkAtoms::windowclass, windowClassAttr);
+   windowElement->GetAttribute(u"windowname"_ns, windowNameAttr);
+   mWindow->SetWindowClass(attr, windowClassAttr, windowNameAttr);
+ 
