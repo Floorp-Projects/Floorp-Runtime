@@ -31,6 +31,9 @@ class ProductIdentityTests(unittest.TestCase):
                 (self.source_branding / name / "configure.sh").read_bytes()
             )
             (folder / "brand.ftl").write_text("-brand-short-name = Floorp\n")
+            (folder / "branding.nsi").write_bytes(
+                (self.source_branding / name / "branding.nsi").read_bytes()
+            )
         self.mozconfig = self.root / "mozconfig"
         self.original = "ac_add_options --enable-update-channel=release\nac_add_options --enable-optimize\n"
         self.mozconfig.write_text(self.original)
@@ -71,6 +74,11 @@ class ProductIdentityTests(unittest.TestCase):
                     )
                     self.assertIn(f'MOZ_APP_REMOTINGNAME="{remoting}"\n', brand)
                     self.assertIn(f'MOZ_MACBUNDLE_ID="{mac_id}"\n', brand)
+                    self.assertIn('MOZ_APP_NAME="floorp"\n', brand)
+                    self.assertNotIn(
+                        "FLOORP_EXPERIMENTAL_WIN_INSTALLER",
+                        selected.joinpath("branding.nsi").read_text(),
+                    )
                     assignments = re.findall(r"^(MOZ_\w+)=", brand, re.MULTILINE)
                     self.assertEqual(len(assignments), len(set(assignments)))
         self.assertEqual(
@@ -90,6 +98,71 @@ class ProductIdentityTests(unittest.TestCase):
                     self.mozconfig, self.branding_root, flavor, ref
                 )
         self.assertEqual(self.mozconfig.read_text(), self.original)
+
+    def test_windows_installer_config_keeps_stable_identity_and_names_snapshots(self):
+        windows_config = self.source_branding.parents[1] / (
+            "workflows/mozconfigs/windows-x86_64.mozconfig"
+        )
+        original = windows_config.read_bytes()
+        stable_branding = self.branding_root / "floorp-official" / "branding.nsi"
+        saved_stable_branding = stable_branding.read_bytes()
+        self.mozconfig.write_bytes(original)
+        stable = configure_validation_product(
+            self.mozconfig,
+            self.branding_root,
+            "stable",
+            "refs/heads/release",
+            platform="windows",
+        )
+        self.assertIn("--with-app-name=floorp\n", self.mozconfig.read_text())
+        self.assertEqual(
+            stable.joinpath("branding.nsi").read_bytes(), saved_stable_branding
+        )
+
+        for flavor, train in (("daylight", "beta"), ("starlight", "release")):
+            with self.subTest(flavor=flavor):
+                self.mozconfig.write_bytes(original)
+                selected = configure_validation_product(
+                    self.mozconfig,
+                    self.branding_root,
+                    flavor,
+                    f"refs/heads/{train}",
+                    platform="windows",
+                )
+                config = self.mozconfig.read_text()
+                self.assertEqual(config.count("--with-app-name="), 1)
+                self.assertIn(f"--with-app-name=floorp-{flavor}\n", config)
+                self.assertIn("--with-app-basename=Floorp\n", config)
+                self.assertIn("--disable-maintenance-service\n", config)
+                self.assertIn("--disable-desktop-launcher\n", config)
+                self.assertIn(
+                    f'\nMOZ_APP_NAME="floorp-{flavor}"\n',
+                    selected.joinpath("configure.sh").read_text(),
+                )
+
+                branding = selected.joinpath("branding.nsi").read_text()
+                settings = re.findall(
+                    r'^!define (\w+)\s+"([^"\n]*)"$', branding, re.MULTILINE
+                )
+                for key in ("BrandFullName", "BrandFullNameInternal"):
+                    self.assertEqual(
+                        [value for name, value in settings if name == key],
+                        [f"Ablaze Floorp {flavor.title()}"],
+                    )
+                self.assertEqual(
+                    [value for name, value in settings if name == "Channel"], [flavor]
+                )
+                for key in (
+                    "URLStubDownloadX86",
+                    "URLStubDownloadAMD64",
+                    "URLStubDownloadAArch64",
+                    "URLManualDownload",
+                ):
+                    self.assertEqual(
+                        [value for name, value in settings if name == key], [""]
+                    )
+                self.assertIn("!define FLOORP_EXPERIMENTAL_WIN_INSTALLER\n", branding)
+        self.assertEqual(stable_branding.read_bytes(), saved_stable_branding)
 
     def test_probe_uses_compiled_channel_and_ini_identity(self):
         ini = """[App]
