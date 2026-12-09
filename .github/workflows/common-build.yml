@@ -220,6 +220,17 @@ jobs:
           name: ${{ inputs.pgo_artifact_name }}
           path: ~/artifacts
 
+      - name: Select isolated Runtime product identity
+        if: inputs.validation_flavor != ''
+        env:
+          VALIDATION_FLAVOR: ${{ inputs.validation_flavor }}
+        run: |
+          case "$VALIDATION_FLAVOR" in
+            stable|daylight|starlight) ;;
+            *) echo 'Unsupported Runtime validation flavor' >&2; exit 1 ;;
+          esac
+          printf 'FLOORP_RUNTIME_VALIDATION_FLAVOR=%s\n' "$VALIDATION_FLAVOR" >> "$GITHUB_ENV"
+
       - name: Setup floorp configuration
         run: |
           ./.github/workflows/scripts/setup-floorp.sh \
@@ -233,7 +244,6 @@ jobs:
         env:
             SCCACHE_GHA_ENABLED: 'on'
             SCCACHE_MAX_FRAME_LENGTH: '1048576'
-            FLOORP_RUNTIME_VALIDATION_FLAVOR: ${{ inputs.validation_flavor }}
 
       - name: Verify strict native Debug source policy
         if: inputs.qa3-debug-tests && inputs.native-debug-artifacts
