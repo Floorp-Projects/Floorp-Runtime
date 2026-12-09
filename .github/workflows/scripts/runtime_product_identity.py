@@ -33,13 +33,20 @@ def configure_validation_product(mozconfig, branding_root, flavor, upstream_ref)
             branding = branding_root / "floorp-daylight"
         destination = branding_root / f"floorp-{flavor}-validation"
         shutil.copytree(branding, destination, dirs_exist_ok=True)
-        with (destination / "configure.sh").open("a", encoding="utf-8") as output:
-            output.write(
-                f'\nMOZ_APP_DISPLAYNAME="Floorp {suffix}"\n'
-                f'MOZ_APP_NAME="floorp"\n'
-                f'MOZ_APP_REMOTINGNAME="floorp-{flavor}"\n'
-                f'MOZ_MACBUNDLE_ID="Floorp{suffix}"\n'
-            )
+        settings = {
+            "MOZ_APP_DISPLAYNAME": f"Floorp {suffix}",
+            "MOZ_APP_NAME": "floorp",
+            "MOZ_APP_REMOTINGNAME": f"floorp-{flavor}",
+            "MOZ_MACBUNDLE_ID": f"Floorp{suffix}",
+        }
+        configure = destination / "configure.sh"
+        # Gecko parses these assignments and rejects repeated definitions.
+        lines = [
+            line for line in configure.read_text(encoding="utf-8").splitlines()
+            if line.split("=", 1)[0].strip() not in settings
+        ]
+        lines.extend(f'{name}="{value}"' for name, value in settings.items())
+        configure.write_bytes(("\n".join(lines) + "\n").encode())
         config.append(f"export FLOORP_RUNTIME_APP_PROFILE=Floorp-{suffix}")
         branding = destination
 

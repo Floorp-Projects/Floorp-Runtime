@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,10 +15,13 @@ class ProductIdentityTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.branding_root = self.root / "browser/branding"
+        self.source_branding = Path(__file__).resolve().parents[2] / "assets/branding"
         for name in ("floorp-official", "floorp-daylight"):
             folder = self.branding_root / name
             folder.mkdir(parents=True)
-            (folder / "configure.sh").write_text('MOZ_APP_NAME="floorp"\n')
+            (folder / "configure.sh").write_bytes(
+                (self.source_branding / name / "configure.sh").read_bytes()
+            )
             (folder / "brand.ftl").write_text("-brand-short-name = Floorp\n")
         self.mozconfig = self.root / "mozconfig"
         self.original = "ac_add_options --enable-update-channel=release\nac_add_options --enable-optimize\n"
@@ -59,9 +63,11 @@ class ProductIdentityTests(unittest.TestCase):
                     )
                     self.assertIn(f'MOZ_APP_REMOTINGNAME="{remoting}"\n', brand)
                     self.assertIn(f'MOZ_MACBUNDLE_ID="{mac_id}"\n', brand)
+                    assignments = re.findall(r"^(MOZ_\w+)=", brand, re.MULTILINE)
+                    self.assertEqual(len(assignments), len(set(assignments)))
         self.assertEqual(
-            self.branding_root.joinpath("floorp-official/configure.sh").read_text(),
-            'MOZ_APP_NAME="floorp"\n',
+            self.branding_root.joinpath("floorp-official/configure.sh").read_bytes(),
+            self.source_branding.joinpath("floorp-official/configure.sh").read_bytes(),
         )
 
     def test_wrong_train_or_unknown_flavor_leaves_config_untouched(self):
