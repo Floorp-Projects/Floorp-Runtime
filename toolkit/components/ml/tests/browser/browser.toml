@@ -47,6 +47,7 @@ support-files = ["ml_engine_e2e_cancel_stub.worker.mjs"]
 support-files = ["ml_engine_initialization_failure.worker.mjs"]
 
 ["browser_ml_engine_lifetime.js"]
+support-files = ["ml_telemetry_stub.worker.mjs"]
 
 ["browser_ml_engine_pipeline_options.js"]
 
@@ -54,9 +55,17 @@ support-files = ["ml_engine_initialization_failure.worker.mjs"]
 
 ["browser_ml_engine_rs_hub.js"]
 
+["browser_ml_engine_run_event.js"]
+skip-if = [
+  "asan",
+  "debug",
+  "os == 'android'",
+  "tsan",
+  "verify",
+]
+
 ["browser_ml_hwinference_device_discovery.js"]
 skip-if = [
-  "os == 'win' && debug && verify", # Bug 2082990: utility process launch stalls
   "macos_vm", # Bug 2088997 - fails only on the macOS tart VMs
 ]
 
@@ -158,12 +167,12 @@ support-files = [
 ["browser_ml_textgeneration_concurrency.js"]
 
 ["browser_ml_textgeneration_engine.js"]
-skip-if = ["os == 'win' && debug && verify"] # Bug 2082990: utility process launch stalls
+
+["browser_ml_textgeneration_failure_telemetry.js"]
 
 ["browser_ml_textgeneration_markers.js"]
 
 ["browser_ml_textgeneration_telemetry.js"]
-skip-if = ["os == 'win' && debug && verify"] # Bug 2082990: utility process launch stalls
 
 ["browser_ml_textgenerator.js"]
 

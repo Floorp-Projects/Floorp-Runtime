@@ -9,8 +9,8 @@ origin:
   description: nss
   url: https://hg-edge.mozilla.org/projects/nss
 
-  release: 72611a02c4348e03bccc684c32990b8c93497648 (2026-11-18T20:46:23Z).
-  revision: 72611a02c4348e03bccc684c32990b8c93497648
+  release: 08b07f30e0c1263a68c4206a1d4a8480c77b6513 (2026-12-04T18:11:51Z).
+  revision: 08b07f30e0c1263a68c4206a1d4a8480c77b6513
 
   license: MPL-2.0
   license-file: COPYING
@@ -42,4 +42,4 @@ updatebot:
     - type: vendoring
       enabled: true
       frequency: 1 day
-      blocking: 2094831
+      blocking: 2101614

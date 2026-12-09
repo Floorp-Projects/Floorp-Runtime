@@ -321,6 +321,11 @@ nsresult nsJARChannel::LookupFile() {
     }
   }
 
+  if (mJarFile && NS_IsProcFilePath(mJarFile)) {
+    mJarFile = nullptr;
+    return NS_ERROR_FILE_ACCESS_DENIED;
+  }
+
   return rv;
 }
 
@@ -414,7 +419,7 @@ nsresult nsJARChannel::OpenLocalFile() {
         if (NS_SUCCEEDED(rv)) {
           target = NewRunnableMethod<RefPtr<nsJARInputThunk>, bool>(
               "nsJARChannel::ContinueOpenLocalFile", self,
-              &nsJARChannel::ContinueOpenLocalFile, input, false);
+              &nsJARChannel::ContinueOpenLocalFile, std::move(input), false);
         } else {
           target = NewRunnableMethod<nsresult, bool>(
               "nsJARChannel::OnOpenLocalFileComplete", self,

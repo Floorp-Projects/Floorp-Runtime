@@ -15,7 +15,7 @@ use crate::composite::{CompositorKind, CompositeState, CompositeStatePreallocato
 use crate::debug_item::DebugItem;
 use crate::gpu_types::{PrimitiveHeaders, ZBufferIdGenerator};
 use crate::gpu_types::QuadSegment;
-use crate::internal_types::{FastHashMap, PlaneSplitter, FrameStamp};
+use crate::internal_types::{FastHashMap, FastHashSet, PlaneSplitter, FrameStamp};
 use crate::invalidation::DirtyRegion;
 use crate::tile_cache::{max_surface_size_for_screen, SliceId, TileCacheInstance};
 use crate::picture::PictureInstance;
@@ -169,10 +169,10 @@ pub struct FrameBuildingState<'a> {
     pub frame_gpu_data: &'a mut GpuBufferBuilder,
     /// Whether primitives can use `QuadRenderStrategy::Path`.
     pub path_rendering_enabled: bool,
-    /// Whether quad primitives can apply a rounded rectangle clip in the shader
-    /// instead of using a clip mask. Disabled with SWGL, where the clip makes
-    /// the quad shaders skip their span functions.
-    pub quad_rounded_clip_enabled: bool,
+    /// Whether quad primitives can only apply rounded rectangle clips with a
+    /// zero radius in the shader instead of using a clip mask. Set with SWGL,
+    /// where the span functions only support the clip with a zero radius.
+    pub quad_rounded_clip_zero_radius_only: bool,
     /// When using a render task to produce pixels that are associated with
     /// an image key (for example snapshotted pictures), inserting the image
     /// key / task id association in this hashmap allows the image item to
@@ -183,6 +183,10 @@ pub struct FrameBuildingState<'a> {
     /// traversed before the image that displays it (in other words, the
     /// picture must appear before the image in the display list).
     pub image_dependencies: FastHashMap<ImageKey, RenderTaskId>,
+    /// Image keys of the snapshots that are produced in this frame and whose
+    /// picture has not been fully prepared yet. The contents of their textire
+    /// is out of date, so primitives must not read from them.
+    pub pending_snapshots: FastHashSet<ImageKey>,
     /// Per-picture scratch-index slot used by the prepare pass. `None`
     /// means "not yet visited this frame"; `Some(handle)` means the
     /// picture was visited and `handle` indexes into
@@ -194,6 +198,23 @@ pub struct FrameBuildingState<'a> {
 }
 
 impl<'a> FrameBuildingState<'a> {
+    /// Make the current surface depend on the render task producing `key` if
+    /// it is a snapshot rendered in this frame.
+    /// Returns false if the snapshot is produced later in the frame or is
+    /// being produced by an ancestor picture, in which case the image must not
+    /// be read.
+    pub fn add_image_dependency(&mut self, key: ImageKey) -> bool {
+        if self.pending_snapshots.contains(&key) {
+            return false;
+        }
+
+        if let Some(&task_id) = self.image_dependencies.get(&key) {
+            self.surface_builder.add_child_render_task(task_id, self.rg_builder);
+        }
+
+        true
+    }
+
     /// Retrieve the current dirty region during primitive traversal.
     pub fn current_dirty_region(&self) -> &DirtyRegion {
         self.dirty_region_stack.last().unwrap()
@@ -604,6 +625,12 @@ impl FrameBuilder {
         for _ in 0..n_pics {
             picture_scratch_handles.push(None);
         }
+        let pending_snapshots = scene.snapshot_pictures.iter().filter_map(|pic_index| {
+            scene.prim_store.pictures[pic_index.0 as usize]
+                .snapshot
+                .map(|snapshot| snapshot.key.as_image())
+        }).collect();
+
         let mut frame_state = FrameBuildingState {
             rg_builder,
             clip_store: &mut scene.clip_store,
@@ -622,9 +649,10 @@ impl FrameBuilder {
             clip_tree: &scene.clip_tree,
             frame_gpu_data,
             image_dependencies: FastHashMap::default(),
+            pending_snapshots,
             picture_scratch_handles: &mut picture_scratch_handles,
             path_rendering_enabled: !debug_flags.contains(DebugFlags::DISABLE_DIRECT_PATH_FILL),
-            quad_rounded_clip_enabled: !scene.config.is_software,
+            quad_rounded_clip_zero_radius_only: scene.config.is_software,
         };
 
 

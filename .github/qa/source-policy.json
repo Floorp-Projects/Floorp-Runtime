@@ -60,7 +60,7 @@
     },
     {
       "path": ".github/patches/upstream/moz.configure.patch",
-      "sha256": "b8366597de51a2778a181ac65a5a2bb62b7f3b27d6e7ad22cf33fcf338592f48"
+      "sha256": "a5d9b6d8b5a295876e040bd3c6712e9555928f6e274322ea605a6554f60b5cbd"
     },
     {
       "path": ".github/patches/upstream/nsIUpdateService.idl.patch",

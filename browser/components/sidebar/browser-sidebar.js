@@ -283,10 +283,9 @@ var SidebarController = {
           elementId: "sidebar-switcher-widgets",
           url: "chrome://browser/content/widgets/sidebar-widget-studio.html",
           menuId: "menu_widgetsSidebar",
-          menuL10nId: "menu-view-widget-studio",
-          revampL10nId: "sidebar-menu-widget-studio-label",
+          menuL10nId: "menu-view-custom-widgets",
+          revampL10nId: "sidebar-menu-custom-widgets-label",
           iconUrl: "chrome://browser/skin/topsites.svg",
-          hasCustomHeader: true,
         }
       );
     }
@@ -534,6 +533,7 @@ var SidebarController = {
       attributes: true,
       attributeFilter: ["fullscreenNavToolboxHidden"],
     });
+    window.addEventListener("shortcutchange", this);
     this._state.navToolboxCollapsed = document.documentElement.hasAttribute(
       "fullscreenNavToolboxHidden"
     );
@@ -690,6 +690,7 @@ var SidebarController = {
   uninit() {
     // Set a flag to allow us to ignore pref changes while the host document is being unloaded.
     this._uninitializing = true;
+    window.removeEventListener("shortcutchange", this);
     if (this._fullscreenObserver) {
       this._fullscreenObserver.disconnect();
       this._fullscreenObserver = null;
@@ -996,7 +997,7 @@ var SidebarController = {
 
     // Combine start/end position with ltr/rtl to set the label in the popup appropriately.
     let label =
-      this._positionStart == RTL_UI
+      this.positionStart == RTL_UI
         ? gNavigatorBundle.getString("sidebar.moveToLeft")
         : gNavigatorBundle.getString("sidebar.moveToRight");
     this._reversePositionButton.setAttribute("label", label);
@@ -1023,7 +1024,7 @@ var SidebarController = {
    * Change the pref that will trigger a call to setPosition
    */
   reversePosition() {
-    Services.prefs.setBoolPref(this.POSITION_START_PREF, !this._positionStart);
+    Services.prefs.setBoolPref(this.POSITION_START_PREF, !this.positionStart);
   },
 
   /**
@@ -1035,7 +1036,7 @@ var SidebarController = {
     let contentArea = document.getElementById("tabbrowser-tabbox");
     let browser = document.getElementById("browser");
     [...browser.children].forEach((node, i, children) => {
-      node.style.order = this._positionStart ? i + 1 : children.length - i;
+      node.style.order = this.positionStart ? i + 1 : children.length - i;
     });
     let sidebarContainer = document.getElementById("sidebar-container");
     let sidebarMain = document.querySelector("sidebar-main");
@@ -1043,22 +1044,22 @@ var SidebarController = {
     // Indicate we've switched ordering to the box
     document.documentElement.toggleAttribute(
       "sidebar-positionend",
-      !this._positionStart
+      !this.positionStart
     );
     // TODO(bug 2078353): remove (can be superseded by the :root one).
-    this._box.toggleAttribute("sidebar-positionend", !this._positionStart);
-    sidebarMain.toggleAttribute("sidebar-positionend", !this._positionStart);
+    this._box.toggleAttribute("sidebar-positionend", !this.positionStart);
+    sidebarMain.toggleAttribute("sidebar-positionend", !this.positionStart);
     // The launcher reads the position to place the Customize button.
     sidebarMain.requestUpdate?.();
-    contentArea.toggleAttribute("sidebar-positionend", !this._positionStart);
+    contentArea.toggleAttribute("sidebar-positionend", !this.positionStart);
     sidebarContainer.toggleAttribute(
       "sidebar-positionend",
-      !this._positionStart
+      !this.positionStart
     );
     this.toolbarButton &&
       this.toolbarButton.toggleAttribute(
         "sidebar-positionend",
-        !this._positionStart
+        !this.positionStart
       );
 
     this.hideSwitcherPanel();
@@ -1475,6 +1476,18 @@ var SidebarController = {
     await this._maybeAnimate(update);
   },
 
+  // The messages of updateToolbarButton() without the shortcut.
+  toolbarButtonL10nIdsWithoutShortcut: {
+    "sidebar-widget-expand-sidebar2":
+      "sidebar-widget-expand-sidebar-without-shortcut",
+    "sidebar-widget-collapse-sidebar2":
+      "sidebar-widget-collapse-sidebar-without-shortcut",
+    "sidebar-widget-show-sidebar2":
+      "sidebar-widget-show-sidebar-without-shortcut",
+    "sidebar-widget-hide-sidebar2":
+      "sidebar-widget-hide-sidebar-without-shortcut",
+  },
+
   /**
    * Update `checked` state and tooltip text of the toolbar button.
    */
@@ -1487,7 +1500,10 @@ var SidebarController = {
       toolbarButton.checked = this.isOpen;
     } else {
       let sidebarToggleKey = document.getElementById("toggleSidebarKb");
-      const shortcut = ShortcutUtils.prettifyShortcut(sidebarToggleKey);
+      const hasShortcut = ShortcutUtils.hasShortcut(sidebarToggleKey);
+      const shortcut = hasShortcut
+        ? ShortcutUtils.prettifyShortcut(sidebarToggleKey)
+        : "";
       toolbarButton.dataset.l10nArgs = JSON.stringify({ shortcut });
       // we need to use the pref rather than SidebarController's getter here
       // as the getter might not have the new value yet
@@ -1539,6 +1555,12 @@ var SidebarController = {
             : "sidebar-widget-show-sidebar2";
           break;
         }
+      }
+      if (!hasShortcut) {
+        toolbarButton.dataset.l10nId =
+          this.toolbarButtonL10nIdsWithoutShortcut[
+            toolbarButton.dataset.l10nId
+          ];
       }
     }
   },
@@ -2753,10 +2775,10 @@ var SidebarController = {
     return {
       top: launcherRect.top,
       bottom: launcherRect.bottom,
-      left: this._positionStart
+      left: this.positionStart
         ? launcherRect.left
         : launcherRect.left + LAUNCHER_SPLITTER_WIDTH,
-      right: this._positionStart
+      right: this.positionStart
         ? launcherRect.right - LAUNCHER_SPLITTER_WIDTH
         : launcherRect.right,
     };
@@ -2777,6 +2799,11 @@ var SidebarController = {
         break;
       case "uidensitychanged":
         this.refreshLauncherCollapsedWidth();
+        break;
+      case "shortcutchange":
+        if (e.target.id == "toggleSidebarKb") {
+          this.updateToolbarButton();
+        }
         break;
       default:
         break;
@@ -2864,7 +2891,7 @@ var SidebarController = {
    *
    * @param {boolean} [value] - The preference value.
    */
-  recordPositionSetting(value = this._positionStart) {
+  recordPositionSetting(value = this.positionStart) {
     Glean.sidebar.positionSettings.set(value !== RTL_UI ? "left" : "right");
   },
 
@@ -2892,7 +2919,7 @@ ChromeUtils.defineESModuleGetters(SidebarController, {
 // available for both startDelayedLoad and init.
 XPCOMUtils.defineLazyPreferenceGetter(
   SidebarController,
-  "_positionStart",
+  "positionStart",
   SidebarController.POSITION_START_PREF,
   true,
   (_aPreference, _previousValue, newValue) => {
