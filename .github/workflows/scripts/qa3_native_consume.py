@@ -37,6 +37,7 @@ from qa3_native_transport import (
     worker_boot_identity,
 )
 from qa3_source_cohort import (
+    COMMON_PATCH_COUNT,
     diagnostic_expectation,
     file_digest,
     hash_value,
@@ -55,7 +56,10 @@ def verify_source_receipt(recipe, proof, baseline, final, runtime):
     verify_common(common)
     policy = read_json(recipe / ".github/qa/source-policy.json")
     upstream = read_json(recipe / ".github/runtime-upstream.json")["upstream"]
-    if len(policy["commonPatches"]) != 31 or len(policy["debugPatches"]) != 3:
+    if (
+        len(policy["commonPatches"]) != COMMON_PATCH_COUNT
+        or len(policy["debugPatches"]) != 3
+    ):
         raise ValueError("reduced source policy")
     verify_patches(recipe, policy["commonPatches"], ".github/patches/upstream")
     verify_patches(recipe, policy["debugPatches"], ".github/patches/debug")
