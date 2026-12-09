@@ -21,6 +21,11 @@ on:
 
   workflow_call:
     inputs:
+      validation_flavor:
+        description: Optional product identity for a private non-PGO Runtime
+        type: string
+        required: false
+        default: ''
       debug:
         type: boolean
         required: true
@@ -130,6 +135,7 @@ jobs:
       arch: x86_64
       debug: ${{ inputs.debug }}
       pgo: ${{ inputs.pgo }}
+      validation_flavor: ${{ inputs.validation_flavor }}
       pgo_mode: ${{ inputs.pgo && 'generate' || '' }}
       MOZ_BUILD_DATE: ${{ needs.resolve-build-context.outputs.expected-build-id }}
 
@@ -141,6 +147,7 @@ jobs:
       arch: aarch64
       debug: ${{ inputs.debug }}
       pgo: ${{ inputs.pgo }}
+      validation_flavor: ${{ inputs.validation_flavor }}
       pgo_mode: ${{ inputs.pgo && 'generate' || '' }}
       MOZ_BUILD_DATE: ${{ needs.resolve-build-context.outputs.expected-build-id }}
 

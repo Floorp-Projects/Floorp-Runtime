@@ -23,10 +23,17 @@ permissions:
         type: string
         default: ''
       validation_flavor:
-        description: Optional isolated Linux x86_64 proof for stable, daylight, or starlight
+        description: Optional isolated Runtime proof for stable, daylight, or starlight
         type: string
         required: false
         default: ''
+      validation_target:
+        description: Target for isolated Runtime proof when validation_flavor is set
+        type: choice
+        options:
+          - linux-x86_64
+          - macos-universal
+        default: linux-x86_64
 
 jobs:
   resolve-build-context:
@@ -152,7 +159,7 @@ jobs:
 
   channel-linux-x86_64:
     name: Build isolated ${{ inputs.validation_flavor }} Runtime
-    if: inputs.validation_flavor != ''
+    if: inputs.validation_flavor != '' && inputs.validation_target != 'macos-universal'
     needs: resolve-build-context
     uses: ./.github/workflows/common-build.yml
     with:
@@ -206,5 +213,65 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-product-observation-linux-x86_64
+          path: ${{ runner.temp }}/runtime-product-observation.json
+          if-no-files-found: error
+
+  channel-macos-universal:
+    name: Build isolated ${{ inputs.validation_flavor }} macOS universal Runtime
+    if: inputs.validation_flavor != '' && inputs.validation_target == 'macos-universal'
+    needs: resolve-build-context
+    uses: ./.github/workflows/wrapper-mac-build.yml
+    with:
+      debug: false
+      pgo: false
+      validation_flavor: ${{ inputs.validation_flavor }}
+      MOZ_BUILD_DATE: ${{ needs.resolve-build-context.outputs.expected-build-id }}
+
+  verify-channel-macos:
+    name: Verify isolated ${{ inputs.validation_flavor }} macOS ${{ matrix.arch }} Runtime
+    needs: channel-macos-universal
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: macos-15-intel
+          - arch: aarch64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows/scripts
+      - name: Verify the exact disk image and observe native product identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.channel-macos-universal.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.channel-macos-universal.outputs.artifact-digest }}
+          EXPECTED_BUILD_ID: ${{ needs.channel-macos-universal.outputs.expected-build-id }}
+          FLAVOR: ${{ inputs.validation_flavor }}
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          root="$(mktemp -d "$RUNNER_TEMP/runtime-macos.XXXXXXXX")"
+          zip="$root/artifact.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"
+          unset GH_TOKEN
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$zip" | shasum --algorithm 256 --check --status
+          package=floorp-macOS-universal-moz-artifact.dmg
+          [[ "$(unzip -Z1 "$zip" | grep -Fx "$package")" == "$package" ]]
+          unzip -p "$zip" "$package" > "$root/$package"
+          python3 .github/workflows/scripts/verify_macos_runtime_product.py \
+            --dmg "$root/$package" --arch "$TARGET_ARCH" --flavor "$FLAVOR" \
+            --expected-build-id "$EXPECTED_BUILD_ID" --artifact-id "$ARTIFACT_ID" \
+            --artifact-digest "$ARTIFACT_DIGEST" --output "$RUNNER_TEMP/runtime-product-observation.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-product-observation-macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/runtime-product-observation.json
           if-no-files-found: error
