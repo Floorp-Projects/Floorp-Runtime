@@ -11,18 +11,24 @@ from pathlib import Path
 def record_source(output: Path) -> None:
     pin_path = Path(".github/runtime-upstream.json")
     pin = json.loads(pin_path.read_text(encoding="utf-8"))
-    for path in (
-        "browser/config/version.txt",
-        "browser/config/version_display.txt",
-        "config/milestone.txt",
-    ):
+    upstream = pin["upstream"]
+    version = upstream["version"]
+    expected_versions = {
+        "browser/config/version.txt": version,
+        "browser/config/version_display.txt": upstream.get("display_version", version),
+        "config/milestone.txt": version,
+    }
+    for path, expected in expected_versions.items():
         versions = [
             line.strip()
             for line in Path(path).read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("#")
         ]
-        if versions != [pin["upstream"]["version"]]:
-            raise ValueError(f"Runtime version does not match upstream pin: {path}")
+        if versions != [expected]:
+            raise ValueError(
+                f"Runtime version does not match upstream pin: {path}: "
+                f"expected {expected!r}, got {versions!r}"
+            )
 
     patch = pin["floorp_patch"]
     if hashlib.sha256(Path(patch["runtime_path"]).read_bytes()).hexdigest() != patch["sha256"]:
@@ -36,7 +42,7 @@ def record_source(output: Path) -> None:
         "runtime_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True
         ).strip(),
-        "upstream": pin["upstream"],
+        "upstream": upstream,
         "floorp_patch": patch,
     }
     output.parent.mkdir(parents=True, exist_ok=True)

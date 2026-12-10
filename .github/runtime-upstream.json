@@ -3,6 +3,7 @@
   "upstream": {
     "repository": "mozilla-firefox/firefox",
     "version": "163.0",
+    "display_version": "163.0b3",
     "tag": null,
     "tracking_ref": "refs/heads/beta",
     "commit": "6b616a4ca9da0be46170f080e7487d32b5c3c584",
