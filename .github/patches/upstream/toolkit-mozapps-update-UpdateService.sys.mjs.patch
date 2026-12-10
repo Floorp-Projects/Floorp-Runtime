@@ -50,10 +50,10 @@ new file mode 100644
 +  }
 +
 +  const baseComparison = compareBase(current.base, next.base);
-+  if (current.channel == "stable") {
++  if (baseComparison !== 0 || current.channel == "stable") {
 +    return baseComparison;
 +  }
-+  if (baseComparison === 0 && current.sequence === next.sequence) {
++  if (current.sequence === next.sequence) {
 +    return 0;
 +  }
 +
@@ -62,7 +62,7 @@ new file mode 100644
 +    next.sequence.length > current.sequence.length ||
 +    (next.sequence.length === current.sequence.length &&
 +      next.sequence > current.sequence);
-+  return baseComparison >= 0 && nextSequenceIsNewer ? 1 : -1;
++  return nextSequenceIsNewer ? 1 : -1;
 +}
 diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
 --- a/toolkit/mozapps/update/UpdateService.sys.mjs

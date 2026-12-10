@@ -98,7 +98,7 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection
 new file mode 100644
 --- /dev/null
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,261 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -128,6 +128,29 @@ new file mode 100644
 +
 +  const newGecko = { ...respin, name: "new Gecko", appVersion: "162.0b1" };
 +  await assertSelectedUpdate([newGecko], newGecko.name, "Firefox beta version");
++
++  if (product === "daylight") {
++    const reset = {
++      ...installed,
++      name: "new base with a reset sequence",
++      appVersion2: "12.22.0-daylight.1",
++    };
++    await assertSelectedUpdate(
++      [reset],
++      reset.name,
++      "Daylight reset on a new base"
++    );
++    await assertSelectedUpdate(
++      [respin, reset],
++      reset.name,
++      "A higher sequence on the old base cannot outrank a reset"
++    );
++    await assertSelectedUpdate(
++      [{ ...reset, appVersion: "0.9" }],
++      null,
++      "A new Daylight base cannot downgrade Gecko"
++    );
++  }
 +
 +  for (const [message, overrides] of [
 +    ["Sequence retry with a new BuildID2", {
@@ -380,7 +403,7 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine
 new file mode 100644
 --- /dev/null
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,290 @@
 +{
 +  "parseCases": [
 +    {
@@ -589,13 +612,13 @@ new file mode 100644
 +      "name": "Daylight sequence reset with newer base",
 +      "local": "12.21.5-daylight.456",
 +      "remote": "12.22.0-daylight.1",
-+      "comparison": -1
++      "comparison": 1
 +    },
 +    {
 +      "name": "Daylight sequence reuse with newer base",
 +      "local": "12.21.5-daylight.456",
 +      "remote": "12.22.0-daylight.456",
-+      "comparison": -1
++      "comparison": 1
 +    },
 +    {
 +      "name": "Stable to Daylight",
@@ -644,6 +667,30 @@ new file mode 100644
 +      "local": "12.21.5-daylight.01",
 +      "remote": "12.21.5-daylight.456",
 +      "comparison": null
++    },
++    {
++      "name": "Daylight new base resets Windows sequence",
++      "local": "12.21.5-daylight.65535",
++      "remote": "12.22.0-daylight.1",
++      "comparison": 1
++    },
++    {
++      "name": "Daylight delayed old base is rejected after reset",
++      "local": "12.22.0-daylight.1",
++      "remote": "12.21.5-daylight.65535",
++      "comparison": -1
++    },
++    {
++      "name": "Daylight retry at a reset version",
++      "local": "12.22.0-daylight.1",
++      "remote": "12.22.0-daylight.1",
++      "comparison": 0
++    },
++    {
++      "name": "Daylight smaller sequence in the same base",
++      "local": "12.22.0-daylight.3",
++      "remote": "12.22.0-daylight.2",
++      "comparison": -1
 +    }
 +  ]
 +}
