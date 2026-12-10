@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: MPL-2.0
 
+import hashlib
 import re
+import stat
 import unittest
+import warnings
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from runtime_product_identity import configure_validation_product
-from verify_runtime_product import verify_native_product
+from verify_runtime_product import (
+    LINUX_PACKAGE_NAME,
+    extract_linux_runtime_zip,
+    verify_native_product,
+)
 
 
 class ProductIdentityTests(unittest.TestCase):
@@ -103,6 +111,75 @@ RemotingName=floorp-starlight
                 ValueError
             ):
                 verify_native_product(invalid, wrong_ini, "starlight", "20261208175451")
+
+    def write_runtime_zip(self, entries):
+        path = self.root / "runtime.zip"
+        with zipfile.ZipFile(path, "w") as archive, warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            for name, content in entries:
+                archive.writestr(name, content)
+        return path, "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_zip_observer_consumes_only_the_exact_root_linux_package(self):
+        archive, digest = self.write_runtime_zip([
+            (LINUX_PACKAGE_NAME, b"runtime package"),
+            ("floorp-application.ini", b"ini"),
+            ("runtime-source-provenance.json", b"{}"),
+            ("dist-host/", b""),
+            ("dist-host/bin/mar", b"tool"),
+        ])
+        destination = self.root / "output"
+        destination.mkdir()
+        package, observation = extract_linux_runtime_zip(archive, destination, digest)
+        self.assertEqual(package.read_bytes(), b"runtime package")
+        self.assertEqual(
+            list(destination.iterdir()), [destination / LINUX_PACKAGE_NAME]
+        )
+        self.assertEqual(observation["package_bytes"], len(b"runtime package"))
+        self.assertEqual(observation["zip_members"], 5)
+        self.assertEqual(
+            observation["producer_metadata_members"],
+            ["floorp-application.ini", "runtime-source-provenance.json"],
+        )
+
+    def test_zip_observer_rejects_wrong_digest_and_ambiguous_or_unsafe_members(self):
+        symlink = zipfile.ZipInfo("dist-host/bin/link")
+        symlink.create_system = 3
+        symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
+        cases = [
+            (
+                [("dist-host/" + LINUX_PACKAGE_NAME, b"wrong path")],
+                "exact root Linux package",
+            ),
+            (
+                [(LINUX_PACKAGE_NAME, b"package"), (LINUX_PACKAGE_NAME, b"duplicate")],
+                "duplicate",
+            ),
+            (
+                [(LINUX_PACKAGE_NAME, b"package"), ("dist-host/../evil", b"unsafe")],
+                "unsafe",
+            ),
+            (
+                [(LINUX_PACKAGE_NAME, b"package"), ("dist-host//extra", b"unsafe")],
+                "unsafe",
+            ),
+            ([(LINUX_PACKAGE_NAME, b"package"), (symlink, b"target")], "unsafe"),
+            (
+                [(LINUX_PACKAGE_NAME, b"package"), ("unexpected.ini", b"extra")],
+                "unexpected",
+            ),
+        ]
+        for entries, expected in cases:
+            with self.subTest(entries=entries):
+                archive, digest = self.write_runtime_zip(entries)
+                with self.assertRaisesRegex(ValueError, expected):
+                    extract_linux_runtime_zip(archive, self.root, digest)
+                self.assertFalse((self.root / LINUX_PACKAGE_NAME).exists())
+
+        archive, _ = self.write_runtime_zip([(LINUX_PACKAGE_NAME, b"package")])
+        with self.assertRaisesRegex(ValueError, "ZIP digest"):
+            extract_linux_runtime_zip(archive, self.root, "sha256:" + "0" * 64)
+        self.assertFalse((self.root / LINUX_PACKAGE_NAME).exists())
 
 
 if __name__ == "__main__":

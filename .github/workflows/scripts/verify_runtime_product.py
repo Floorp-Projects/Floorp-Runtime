@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: MPL-2.0
 
 import argparse
+import hashlib
 import json
 import os
+import stat
 import subprocess
+import tarfile
+import zipfile
 from configparser import ConfigParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
 from runtime_channel_manifest import FLAVOR_TRAINS, match, positive_id
 from verify_full_version import verify_full_version
 
 MARKER = "FLOORP_NATIVE_CHANNEL "
+LINUX_PACKAGE_NAME = "floorp-linux-x86_64-moz-artifact.tar.xz"
+PRODUCER_METADATA = frozenset((
+    "floorp-application.ini",
+    "runtime-source-provenance.json",
+))
+MAX_LINUX_PACKAGE_BYTES = 2 * 1024**3
 PROBE = """const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 print("FLOORP_NATIVE_CHANNEL " + JSON.stringify([
   AppConstants.MOZ_UPDATE_CHANNEL,
@@ -48,11 +58,108 @@ def verify_native_product(output, application_ini, flavor, build_id):
     return channel
 
 
+def isolated_linux_environment(root):
+    env = {
+        "PATH": os.defpath,
+        "MOZ_HEADLESS": "1",
+        "MOZ_DISABLE_NONLOCAL_CONNECTIONS": "1",
+    }
+    for key, leaf in (
+        ("HOME", "home"),
+        ("TMPDIR", "tmp"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_STATE_HOME", "state"),
+    ):
+        path = root / leaf
+        path.mkdir()
+        env[key] = str(path)
+    return env
+
+
+def inspect_linux_zip(source):
+    entries = source.infolist()
+    if not 0 < len(entries) <= 8192:
+        raise ValueError("Missing or excessive Runtime ZIP members")
+    names = {}
+    for entry in entries:
+        name = entry.filename[:-1] if entry.is_dir() else entry.filename
+        kind = stat.S_IFMT(entry.external_attr >> 16)
+        if (
+            entry.orig_filename != entry.filename
+            or any(part in ("", ".", "..") for part in name.split("/"))
+            or any(char in "\\:" or ord(char) < 32 or ord(char) == 127 for char in name)
+            or kind not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
+            or entry.flag_bits & 1
+        ):
+            raise ValueError(f"Runtime ZIP has an unsafe member: {entry.filename!r}")
+        if name in names:
+            raise ValueError(f"Runtime ZIP has a duplicate member: {entry.filename!r}")
+        names[name] = entry
+        if not (
+            (
+                not entry.is_dir()
+                and (name == LINUX_PACKAGE_NAME or name in PRODUCER_METADATA)
+            )
+            or name.startswith("dist-host/")
+            or (entry.is_dir() and name == "dist-host")
+        ):
+            raise ValueError(
+                f"Runtime ZIP has an unexpected member: {entry.filename!r}"
+            )
+    files = {name for name, entry in names.items() if not entry.is_dir()}
+    if any(
+        files.intersection(str(parent) for parent in PurePosixPath(name).parents)
+        for name in names
+    ):
+        raise ValueError("Runtime ZIP has an unsafe file used as a directory")
+    package = names.get(LINUX_PACKAGE_NAME)
+    if package is None or not 0 < package.file_size <= MAX_LINUX_PACKAGE_BYTES:
+        raise ValueError(
+            "Runtime ZIP is missing the exact root Linux package or it has invalid size"
+        )
+    return package, sorted(files.intersection(PRODUCER_METADATA)), len(entries)
+
+
+def extract_linux_runtime_zip(archive, destination, expected_digest):
+    with archive.open("rb") as raw:
+        if (
+            "sha256:" + hashlib.file_digest(raw, "sha256").hexdigest()
+            != expected_digest
+        ):
+            raise ValueError(
+                "Runtime ZIP digest differs from the producer artifact digest"
+            )
+        raw.seek(0)
+        with zipfile.ZipFile(raw) as source:
+            entry, metadata, count = inspect_linux_zip(source)
+            package = destination / LINUX_PACKAGE_NAME
+            package_hash = hashlib.sha256()
+            package_bytes = 0
+            with source.open(entry) as stream, package.open("xb") as output:
+                while block := stream.read(1024**2):
+                    package_hash.update(block)
+                    package_bytes += len(block)
+                    output.write(block)
+            if package_bytes != entry.file_size:
+                raise ValueError("Runtime ZIP Linux package is truncated")
+    return package, {
+        "zip_members": count,
+        "package_name": LINUX_PACKAGE_NAME,
+        "package_bytes": package_bytes,
+        "package_sha256": "sha256:" + package_hash.hexdigest(),
+        "producer_metadata_members": metadata,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Verify a native nonpublishing Linux Runtime"
     )
-    parser.add_argument("--binary", type=Path, required=True)
+    input_type = parser.add_mutually_exclusive_group(required=True)
+    input_type.add_argument("--binary", type=Path)
+    input_type.add_argument("--artifact-zip", type=Path)
     parser.add_argument("--flavor", choices=FLAVOR_TRAINS, required=True)
     parser.add_argument("--expected-build-id", required=True)
     parser.add_argument("--artifact-id", type=int, required=True)
@@ -65,13 +172,34 @@ def main():
             raise ValueError("This proof requires a native Linux x86_64 runner")
         artifact_id = positive_id(args.artifact_id, "artifact ID")
         digest = match(args.artifact_digest, r"sha256:[0-9a-f]{64}", "artifact digest")
-        binary = args.binary.resolve(strict=True)
         with TemporaryDirectory(prefix="floorp-runtime-identity-") as directory:
-            env = dict(os.environ)
-            env.pop("XUL_APP_FILE", None)
-            for role in ("CACHE", "CONFIG", "DATA", "STATE"):
-                env[f"XDG_{role}_HOME"] = str(Path(directory) / role.lower())
-            env.update(MOZ_HEADLESS="1", MOZ_DISABLE_NONLOCAL_CONNECTIONS="1")
+            root = Path(directory)
+            archive_observation = {}
+            if args.artifact_zip is not None:
+                package, observed = extract_linux_runtime_zip(
+                    args.artifact_zip, root, digest
+                )
+                extracted_root = root / "runtime"
+                with tarfile.open(package, "r:xz") as archive:
+                    archive.extractall(extracted_root, filter="data")
+                binaries = [
+                    path
+                    for path in extracted_root.rglob("floorp")
+                    if not path.is_symlink()
+                    and path.is_file()
+                    and os.access(path, os.X_OK)
+                ]
+                if len(binaries) != 1:
+                    raise ValueError(
+                        "Runtime package must contain exactly one native executable named floorp"
+                    )
+                binary = binaries[0]
+                archive_observation = {"observed_linux_archive": observed}
+            else:
+                binary = args.binary.resolve(strict=True)
+            probe_root = root / "identity"
+            probe_root.mkdir()
+            env = isolated_linux_environment(probe_root)
             version = subprocess.run(
                 [binary, "--full-version"],
                 capture_output=True,
@@ -91,12 +219,12 @@ def main():
                 cwd=directory,
                 env=env,
             )
-        channel = verify_native_product(
-            result.stdout,
-            binary.with_name("application.ini").read_text(encoding="utf-8"),
-            args.flavor,
-            full_version.application_build_id,
-        )
+            channel = verify_native_product(
+                result.stdout,
+                binary.with_name("application.ini").read_text(encoding="utf-8"),
+                args.flavor,
+                full_version.application_build_id,
+            )
         with args.output.open("x", encoding="utf-8") as file:
             json.dump(
                 {
@@ -111,7 +239,23 @@ def main():
                 indent=2,
             )
             file.write("\n")
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(
+            json.dumps(
+                {
+                    "artifact_id": artifact_id,
+                    "artifact_digest": digest,
+                    **archive_observation,
+                },
+                indent=2,
+            )
+        )
+    except (
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+        zipfile.BadZipFile,
+        tarfile.TarError,
+    ) as error:
         parser.error(str(error))
 
 

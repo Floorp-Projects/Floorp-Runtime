@@ -183,22 +183,24 @@ jobs:
           FLAVOR: ${{ inputs.validation_flavor }}
         run: |
           set -euo pipefail
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          if [[ ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::Runtime artifact ID must be a positive integer' >&2
+            exit 1
+          fi
           digest="${ARTIFACT_DIGEST#sha256:}"
-          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::Runtime artifact digest must contain a 64-character lowercase SHA-256' >&2
+            exit 1
+          fi
           root="$(mktemp -d "$RUNNER_TEMP/runtime-identity.XXXXXXXX")"
           zip="$root/artifact.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"; then
+            echo "::error::Could not download Runtime artifact $ARTIFACT_ID" >&2
+            exit 1
+          fi
           unset GH_TOKEN
-          printf '%s  %s\n' "$digest" "$zip" | sha256sum --check --status
-          package=floorp-linux-x86_64-moz-artifact.tar.xz
-          [[ "$(unzip -Z1 "$zip")" == "$package" ]]
-          unzip -p "$zip" "$package" > "$root/$package"
-          tar -xf "$root/$package" -C "$root"
-          mapfile -t binaries < <(find "$root" -type f -name floorp -perm /111 -print)
-          [[ "${#binaries[@]}" == 1 ]]
           python3 .github/workflows/scripts/verify_runtime_product.py \
-            --binary "${binaries[0]}" --flavor "$FLAVOR" \
+            --artifact-zip "$zip" --flavor "$FLAVOR" \
             --expected-build-id "$EXPECTED_BUILD_ID" --artifact-id "$ARTIFACT_ID" \
             --artifact-digest "sha256:$digest" --output "$RUNNER_TEMP/runtime-product-observation.json"
       - uses: actions/upload-artifact@v4
