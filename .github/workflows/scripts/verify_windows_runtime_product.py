@@ -297,17 +297,25 @@ def run_windows_probe(binary, scratch):
 
     def run(arguments):
         # CreateProcess receives redirected handles even though Floorp is a GUI PE.
-        return subprocess.run(
-            [binary, *arguments],
-            cwd=binary.parent,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            env=env,
-            timeout=30,
-            check=True,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        ).stdout
+        try:
+            return subprocess.run(
+                [binary, *arguments],
+                cwd=binary.parent,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=env,
+                timeout=30,
+                check=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            ).stdout
+        except subprocess.CalledProcessError as error:
+            if (error.returncode & 0xFFFFFFFF) != 0xC0000135:
+                raise
+            raise ValueError(
+                f"{binary.name} {arguments[0]} failed with STATUS_DLL_NOT_FOUND "
+                "(0xC0000135). A required Windows DLL is missing."
+            ) from error
 
     return run(["--full-version"]), run(["--xpcshell", "-e", PROBE])
 

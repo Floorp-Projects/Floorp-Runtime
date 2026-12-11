@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import struct
+import subprocess
 import unittest
 import zipfile
 from pathlib import Path
@@ -204,6 +205,22 @@ class WindowsVerificationTests(unittest.TestCase):
             self.assertNotIn("XUL_APP_FILE", environment)
             self.assertEqual(environment["MOZ_DISABLE_NONLOCAL_CONNECTIONS"], "1")
             self.assertTrue(Path(environment["APPDATA"]).is_relative_to(self.root))
+
+    @patch("subprocess.CREATE_NO_WINDOW", 0x08000000, create=True)
+    @patch("subprocess.run")
+    def test_windows_launcher_reports_missing_dependency_dll(self, run):
+        binary = self.root / f"{APP}.exe"
+        for status in (-1073741515, 0xC0000135):
+            with self.subTest(status=status):
+                scratch = self.root / str(status)
+                scratch.mkdir()
+                run.side_effect = subprocess.CalledProcessError(
+                    status, [binary, "--full-version"]
+                )
+                with self.assertRaisesRegex(
+                    ValueError, r"--full-version.*STATUS_DLL_NOT_FOUND.*0xC0000135"
+                ):
+                    run_windows_probe(binary, scratch)
 
 
 if __name__ == "__main__":
