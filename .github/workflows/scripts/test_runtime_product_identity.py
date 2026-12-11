@@ -1,19 +1,31 @@
 # SPDX-License-Identifier: MPL-2.0
 
 import hashlib
+import io
+import json
 import re
 import stat
+import subprocess
+import sys
 import unittest
 import warnings
 import zipfile
+from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from runtime_product_identity import configure_validation_product
 from verify_runtime_product import (
     LINUX_PACKAGE_NAME,
+    PROFILE_NAME,
     extract_linux_runtime_zip,
+    observe_linux_profile,
     verify_native_product,
+)
+from verify_runtime_product import (
+    main as verify_runtime_product,
 )
 
 
@@ -112,6 +124,57 @@ RemotingName=floorp-starlight
             ):
                 verify_native_product(invalid, wrong_ini, "starlight", "20261208175451")
 
+    @patch("verify_runtime_product.subprocess.run")
+    def test_profile_probe_observes_a_scoped_linux_config_and_cache(self, run):
+        for flavor, namespace in (
+            ("stable", "floorp"),
+            ("daylight", "floorp-daylight"),
+            ("starlight", "floorp-starlight"),
+        ):
+
+            def create_profile(argv, *, env, **kwargs):
+                self.assertEqual(argv[-2:], ["-CreateProfile", PROFILE_NAME])
+                self.assertEqual(env["HOME"], str(directory / "home"))
+                self.assertNotIn("MOZ_APP_DATA", env)
+                self.assertNotIn("MOZ_LOCAL_APP_DATA", env)
+                self.assertNotIn("XUL_APP_FILE", env)
+                self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
+                if flavor != "stable":
+                    self.assertTrue((Path(env["HOME"]) / ".floorp").is_dir())
+                leaf = f"aaaabbbb.{PROFILE_NAME}"
+                config = Path(env["XDG_CONFIG_HOME"]) / namespace
+                (config / leaf).mkdir(parents=True)
+                (Path(env["XDG_CACHE_HOME"]) / namespace / leaf).mkdir(parents=True)
+                (config / "profiles.ini").write_text(
+                    f"[Profile0]\nName={PROFILE_NAME}\nIsRelative=1\nPath={leaf}\n",
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(argv, 0, "", "")
+
+            with self.subTest(flavor=flavor):
+                directory = self.root / flavor
+                directory.mkdir()
+                run.side_effect = create_profile
+                self.assertEqual(
+                    observe_linux_profile(self.root / "floorp", flavor, directory),
+                    {"config_subdir": namespace, "cache_subdir": namespace},
+                )
+
+    @patch("verify_runtime_product.subprocess.run")
+    def test_profile_probe_rejects_snapshot_using_legacy_directory(self, run):
+        def create_legacy_profile(argv, *, env, **kwargs):
+            legacy = Path(env["HOME"]) / ".floorp-starlight"
+            legacy.mkdir()
+            (legacy / "profiles.ini").write_text(
+                f"[Profile0]\nName={PROFILE_NAME}\nIsRelative=1\nPath=aaaabbbb.{PROFILE_NAME}\n",
+                encoding="utf-8",
+            )
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        run.side_effect = create_legacy_profile
+        with self.assertRaisesRegex(ValueError, "expected XDG config root"):
+            observe_linux_profile(self.root / "floorp", "starlight", self.root)
+
     def write_runtime_zip(self, entries):
         path = self.root / "runtime.zip"
         with zipfile.ZipFile(path, "w") as archive, warnings.catch_warnings():
@@ -180,6 +243,79 @@ RemotingName=floorp-starlight
         with self.assertRaisesRegex(ValueError, "ZIP digest"):
             extract_linux_runtime_zip(archive, self.root, "sha256:" + "0" * 64)
         self.assertFalse((self.root / LINUX_PACKAGE_NAME).exists())
+
+    def test_profile_diagnostics_keep_the_manifest_observation_shape(self):
+        build_id = "20261208175451"
+        digest = "sha256:" + "a" * 64
+        binary = self.root / "floorp"
+        binary.touch()
+        binary.with_name("application.ini").write_text(
+            f"[App]\nBuildID={build_id}\nName=Floorp\nVendor=Ablaze\n"
+            "Profile=Floorp-Starlight\nRemotingName=floorp-starlight\n",
+            encoding="utf-8",
+        )
+        output = self.root / "observation.json"
+        mock_answers = [
+            subprocess.CompletedProcess(
+                (), 0, f"Ablaze Floorp 162.0 {build_id} {build_id}\n", ""
+            ),
+            subprocess.CompletedProcess(
+                (), 0, 'FLOORP_NATIVE_CHANNEL ["starlight","starlight"]\n', ""
+            ),
+        ]
+        profile = {
+            "config_subdir": "floorp-starlight",
+            "cache_subdir": "floorp-starlight",
+        }
+        command = [
+            "verify_runtime_product.py",
+            "--binary",
+            str(binary),
+            "--flavor",
+            "starlight",
+            "--expected-build-id",
+            build_id,
+            "--artifact-id",
+            "123",
+            "--artifact-digest",
+            digest,
+            "--output",
+            str(output),
+        ]
+        stdout = io.StringIO()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(sys, "argv", command))
+            stack.enter_context(
+                patch(
+                    "verify_runtime_product.os.uname",
+                    return_value=SimpleNamespace(sysname="Linux", machine="x86_64"),
+                    create=True,
+                )
+            )
+            stack.enter_context(
+                patch("verify_runtime_product.subprocess.run", side_effect=mock_answers)
+            )
+            stack.enter_context(
+                patch(
+                    "verify_runtime_product.observe_linux_profile", return_value=profile
+                )
+            )
+            stack.enter_context(redirect_stdout(stdout))
+            verify_runtime_product()
+        self.assertEqual(
+            json.loads(output.read_text(encoding="utf-8")),
+            {
+                "platform": "Linux",
+                "arch": "x86_64",
+                "artifact_id": 123,
+                "artifact_digest": digest,
+                "observed_build_id": build_id,
+                "observed_update_channel": "starlight",
+            },
+        )
+        self.assertEqual(
+            json.loads(stdout.getvalue())["observed_linux_profile"], profile
+        )
 
 
 if __name__ == "__main__":

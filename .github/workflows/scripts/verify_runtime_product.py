@@ -16,6 +16,7 @@ from runtime_channel_manifest import FLAVOR_TRAINS, match, positive_id
 from verify_full_version import verify_full_version
 
 MARKER = "FLOORP_NATIVE_CHANNEL "
+PROFILE_NAME = "floorp-runtime-identity-check"
 LINUX_PACKAGE_NAME = "floorp-linux-x86_64-moz-artifact.tar.xz"
 PRODUCER_METADATA = frozenset((
     "floorp-application.ini",
@@ -76,6 +77,56 @@ def isolated_linux_environment(root):
         path.mkdir()
         env[key] = str(path)
     return env
+
+
+def observe_linux_profile(binary, flavor, directory):
+    if flavor not in FLAVOR_TRAINS:
+        raise ValueError("Invalid Runtime flavor")
+    env = isolated_linux_environment(directory)
+    namespace = "floorp" if flavor == "stable" else f"floorp-{flavor}"
+    home = Path(env["HOME"])
+    if flavor != "stable":
+        (home / ".floorp").mkdir()
+    subprocess.run(
+        [binary, "-CreateProfile", PROFILE_NAME],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=directory,
+        env=env,
+    )
+    config_root = Path(env["XDG_CONFIG_HOME"]) / namespace
+    cache_root = Path(env["XDG_CACHE_HOME"]) / namespace
+    registry = config_root / "profiles.ini"
+    if not registry.is_file():
+        raise ValueError(
+            "Profile registration was not written to the expected XDG config root"
+        )
+
+    config = ConfigParser(interpolation=None)
+    with registry.open(encoding="utf-8") as file:
+        config.read_file(file)
+    found = [entry for entry in config.values() if entry.get("Name") == PROFILE_NAME]
+    if len(found) != 1 or found[0].get("IsRelative") != "1":
+        raise ValueError(
+            "Native profile registration did not record one relative profile"
+        )
+    leaf = found[0].get("Path", "")
+    if not leaf or Path(leaf).parts != (leaf,) or leaf == "..":
+        raise ValueError(
+            "Native profile registration did not use a single path component"
+        )
+    if not (config_root / leaf).is_dir() or not (cache_root / leaf).is_dir():
+        raise ValueError(
+            "Native profile was not created in the expected XDG config and cache roots"
+        )
+    registries = set(directory.rglob("profiles.ini"))
+    if registries != {registry}:
+        raise ValueError(
+            "Unexpected additional profile registration outside the flavor's XDG root"
+        )
+    return {"config_subdir": namespace, "cache_subdir": namespace}
 
 
 def inspect_linux_zip(source):
@@ -219,6 +270,9 @@ def main():
                 cwd=directory,
                 env=env,
             )
+            profile_root = root / "profile"
+            profile_root.mkdir()
+            profile = observe_linux_profile(binary, args.flavor, profile_root)
             channel = verify_native_product(
                 result.stdout,
                 binary.with_name("application.ini").read_text(encoding="utf-8"),
@@ -244,6 +298,7 @@ def main():
                 {
                     "artifact_id": artifact_id,
                     "artifact_digest": digest,
+                    "observed_linux_profile": profile,
                     **archive_observation,
                 },
                 indent=2,

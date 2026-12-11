@@ -1,8 +1,16 @@
 diff --git a/toolkit/tests/gtest/TestXREAppDir.cpp b/toolkit/tests/gtest/TestXREAppDir.cpp
-index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f4619dd0ee53 100644
+index a5fe0d7e009..8ca5a7aa467 100644
 --- a/toolkit/tests/gtest/TestXREAppDir.cpp
 +++ b/toolkit/tests/gtest/TestXREAppDir.cpp
-@@ -46,6 +46,9 @@ using namespace mozilla;
+@@ -17,6 +17,7 @@
+ #include "nsIFile.h"
+ #include "SpecialSystemDirectory.h"
+ #include "nsPrintfCString.h"
++#include "mozilla/ScopeExit.h"
+ 
+ #if defined(XP_UNIX)
+ #  include <unistd.h>
+@@ -46,6 +47,9 @@ using namespace mozilla;
  class BaseXREAppDir : public ::testing::Test {
   protected:
    void SetUp() override {
@@ -12,7 +20,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
      // Get a Clone() of gDataDirProfileLocal / gDataDirProfile
      // They will get restored in TearDown()
      nsresult rv = nsXREDirProvider::ClearUserDataProfileDirectoryFromGTest(
-@@ -152,6 +155,7 @@ class BaseXREAppDir : public ::testing::Test {
+@@ -152,6 +156,7 @@ class BaseXREAppDir : public ::testing::Test {
      EXPECT_STREQ(gAppData->name, EXPECTED_APP_NAME_CASED);
  #endif
      EXPECT_STREQ(gAppData->vendor, "Mozilla");
@@ -20,7 +28,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
    }
  
    nsCString GetPath(nsCOMPtr<nsIFile> aFile) {
-@@ -171,8 +175,12 @@ class BaseXREAppDir : public ::testing::Test {
+@@ -171,8 +176,12 @@ class BaseXREAppDir : public ::testing::Test {
  
    void SwitchFakeAppDataOff() {
      EXPECT_NE(mOriginalAppData, nullptr);
@@ -34,7 +42,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
  #if defined(MOZ_THUNDERBIRD)
      // Thunderbird always sets MOZ_APP_PROFILE=thunderbird
  #  if defined(XP_WIN)
-@@ -183,6 +191,7 @@ class BaseXREAppDir : public ::testing::Test {
+@@ -183,6 +192,7 @@ class BaseXREAppDir : public ::testing::Test {
  #else
      EXPECT_STREQ(gAppData->profile, nullptr);
  #endif
@@ -42,7 +50,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
    }
  
    // Used by
-@@ -191,8 +200,8 @@ class BaseXREAppDir : public ::testing::Test {
+@@ -191,8 +201,8 @@ class BaseXREAppDir : public ::testing::Test {
    //  - NS_APP_APPLICATION_REGISTRY_FILE
    nsCString GetUserAppDataDirectory() {
      nsCOMPtr<nsIFile> localDir;
@@ -53,7 +61,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
      EXPECT_NS_SUCCEEDED(rv);
      return GetPath(localDir);
    }
-@@ -313,6 +322,7 @@ class BaseXREAppDir : public ::testing::Test {
+@@ -313,6 +323,7 @@ class BaseXREAppDir : public ::testing::Test {
    nsCString mRoamingHome;
  #endif
  
@@ -61,7 +69,7 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
    const XREAppData* mOriginalAppData = nullptr;
    nsCOMPtr<nsIFile> mDataDirProfileLocal;
    nsCOMPtr<nsIFile> mDataDirProfile;
-@@ -2561,3 +2571,194 @@ TEST_F(CacheXREAppDir_Env, GetUserProfilesLocalDir) {
+@@ -2561,3 +2572,263 @@ TEST_F(CacheXREAppDir_Env, GetUserProfilesLocalDir) {
            ,
        GetUserProfilesLocalDir());
  }
@@ -254,5 +262,74 @@ index a5fe0d7e009df59b391242c74b32a288166c73c6..4abae1e57d11d2fd5899b233f272f461
 +  ExpectDataRoots(HomePath(".noraneko"), HomePath(".cache/noraneko"));
 +  EXPECT_TRUE(PathExists(HomePath("Noraneko")));
 +  EXPECT_FALSE(PathExists(HomePath(".config/noraneko")));
++}
++
++TEST_F(FloorpXREAppDir, DaylightUsesCustomXDGWithStableLegacyRoot) {
++  mFakeAppData.profile = "Floorp-Daylight";
++  mFakeAppData.remotingName = "floorp-daylight";
++  MakeHomeSubdir(".floorp");
++  UseCustomXDGConfigHome();
++  UseCustomXDGCacheHome();
++
++  ExpectDataRoots(nsCString(mXdgConfigDir + "/floorp-daylight"_ns),
++                  nsCString(mXdgCacheDir + "/floorp-daylight"_ns));
++  EXPECT_FALSE(PathExists(HomePath(".floorp-daylight")));
++  EXPECT_FALSE(PathExists(HomePath("Floorp-Daylight")));
++  EXPECT_FALSE(PathExists(mXdgConfigDir + "/floorp"_ns));
++}
++
++TEST_F(FloorpXREAppDir, StarlightIgnoresLegacyProfileRoots) {
++  mFakeAppData.profile = "Floorp-Starlight";
++  mFakeAppData.remotingName = "floorp-starlight";
++  MakeHomeSubdir(".floorp");
++  MakeHomeSubdir(".floorp-starlight");
++  SetEnv("MOZ_LEGACY_HOME", "1");
++
++  ExpectDataRoots(HomePath(".config/floorp-starlight"),
++                  HomePath(".cache/floorp-starlight"));
++  EXPECT_TRUE(PathExists(HomePath(".floorp-starlight")));
++  EXPECT_FALSE(PathExists(HomePath("Floorp-Starlight")));
++}
++
++TEST_F(FloorpXREAppDir, MismatchedSnapshotRetainsGenericNamedProfile) {
++  mFakeAppData.profile = "Floorp-Starlight";
++  mFakeAppData.remotingName = "floorp-daylight";
++  SetEnv("MOZ_LEGACY_HOME", "0");
++
++  ExpectDataRoots(HomePath(".floorp-starlight"),
++                  HomePath(".cache/floorp-starlight"));
++  EXPECT_FALSE(PathExists(HomePath(".config/floorp-starlight")));
++}
++
++TEST_F(FloorpXREAppDir, DBusNamesFollowOfficialProductAndHonorOverride) {
++  const char* previous = getenv("MOZ_DBUS_APP_NAME");
++  nsAutoCString original(previous ? previous : "");
++  auto restore = MakeScopeExit([&] {
++    if (previous) {
++      setenv("MOZ_DBUS_APP_NAME", original.get(), 1);
++    } else {
++      unsetenv("MOZ_DBUS_APP_NAME");
++    }
++  });
++  ASSERT_EQ(0, unsetenv("MOZ_DBUS_APP_NAME"));
++  nsAutoCString name;
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("floorp"_ns, name);
++
++  mFakeAppData.profile = "Floorp-Daylight";
++  mFakeAppData.remotingName = "floorp-daylight";
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("floorp_daylight"_ns, name);
++
++  mFakeAppData.profile = "Floorp-Starlight";
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("floorp"_ns, name);
++
++  mFakeAppData.remotingName = "floorp-starlight";
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("floorp_starlight"_ns, name);
++  ASSERT_EQ(0, setenv("MOZ_DBUS_APP_NAME", "user_override", 1));
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("user_override"_ns, name);
 +}
 +#endif  // defined(MOZ_WIDGET_GTK)
