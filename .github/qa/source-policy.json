@@ -100,7 +100,7 @@
     },
     {
       "path": ".github/patches/upstream/toolkit-mozapps-update-UpdateService.sys.mjs.patch",
-      "sha256": "e2ef02bebc553d3bdb258619245419227503c920f642a65331cd10c2fdee72b3"
+      "sha256": "5dfe9c24b11c9ed71eb54195cede847181b85245f3f46f5048bd691859eb8a95"
     },
     {
       "path": ".github/patches/upstream/toolkit-mozapps-update-nsIUpdateService.idl.patch",
@@ -112,7 +112,7 @@
     },
     {
       "path": ".github/patches/upstream/toolkit-mozapps-update-tests-unit_aus_update.patch",
-      "sha256": "3e8f3a3895abb4e62252ea8a4c5653bafcc7f8b2aeb72670c6b3154f7bde41a2"
+      "sha256": "99266d4ce85a3fdae35f6c114bb5297ff6b83e0aa2e762929e76f627921dc83d"
     },
     {
       "path": ".github/patches/upstream/toolkit-tests-gtest-TestXREAppDir.cpp.patch",
