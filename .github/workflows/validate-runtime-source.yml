@@ -27,9 +27,28 @@ permissions:
         type: string
         required: false
         default: ''
+      floorp_preview_pin:
+        description: Exact pin JSON for a private Starlight Floorp preview from a completed Runtime run
+        type: string
+        required: false
+        default: ''
 
 jobs:
+  floorp-starlight-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.floorp_preview_pin != ''
+    permissions:
+      actions: read
+      contents: read
+    uses: Floorp-Projects/Floorp/.github/workflows/package.yml@3b8bf97875d48e6709bc8dc40fc28c6c7ccc079e
+    with:
+      platform: Linux-x64
+      provenance_mode: experimental-v2-validation
+      experimental_candidate_pin: ${{ inputs.floorp_preview_pin }}
+      floorp_head_sha: 3b8bf97875d48e6709bc8dc40fc28c6c7ccc079e
+      skip_signing: true
+
   resolve-build-context:
+    if: inputs.floorp_preview_pin == ''
     uses: ./.github/workflows/resolve-build-context.yml
     with:
       requested_moz_build_date: >-
