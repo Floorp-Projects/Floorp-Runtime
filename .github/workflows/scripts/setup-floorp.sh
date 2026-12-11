@@ -92,7 +92,11 @@ if [[ -d ".github/assets/branding" ]]; then
     fi
     BRANDING="$(python3 .github/workflows/scripts/runtime_product_identity.py \
       --mozconfig mozconfig --branding-root browser/branding \
-      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR")"
+      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR" \
+      --platform "$PLATFORM")"
+    if [[ "$PLATFORM" == "windows" && "$FLOORP_RUNTIME_VALIDATION_FLAVOR" != "stable" ]]; then
+      git apply --whitespace=error-all .github/patches/validation/windows-installer-identity.patch
+    fi
   elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
     BRANDING="browser/branding/floorp-daylight"

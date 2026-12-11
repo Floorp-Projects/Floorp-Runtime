@@ -1,0 +1,82 @@
+diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/windows/nsis/installer.nsi
+--- a/browser/installer/windows/nsis/installer.nsi
++++ b/browser/installer/windows/nsis/installer.nsi
+@@ -245,6 +245,29 @@
+ 
+ ; Cleanup operations to perform at the start of the installation.
+ Section "-InstallStartCleanup"
++!ifdef FLOORP_EXPERIMENTAL_WIN_INSTALLER
++  IfFileExists "$INSTDIR\floorp.exe" floorp_foreign_install
++!if "${FileMainEXE}" == "floorp-daylight.exe"
++  IfFileExists "$INSTDIR\floorp-starlight.exe" floorp_foreign_install
++!else if "${FileMainEXE}" == "floorp-starlight.exe"
++  IfFileExists "$INSTDIR\floorp-daylight.exe" floorp_foreign_install
++!else
++  !error "Unrecognized Floorp snapshot executable"
++!endif
++  Goto floorp_install_dir_ok
++floorp_foreign_install:
++    IfSilent +2
++    MessageBox MB_OK|MB_ICONSTOP "This directory contains another Floorp product. Select a different directory."
++    SetErrorLevel 2
++    Quit
++floorp_install_dir_ok:
++  IfFileExists "$EXEDIR\core\${FileMainEXE}" floorp_payload_ok
++    IfSilent +2
++    MessageBox MB_OK|MB_ICONSTOP "The Floorp installer is missing its application executable."
++    SetErrorLevel 2
++    Quit
++floorp_payload_ok:
++!endif
+   System::Call "kernel32::GetTickCount()l .s"
+   Pop $InstallPhaseStart
+ 
+@@ -327,7 +350,9 @@
+   ${InitHashAppModelId} "$INSTDIR" "Software\Mozilla\${AppName}\TaskBarIDs"
+ 
+   ; Clean up old maintenance service logs
++!ifndef FLOORP_EXPERIMENTAL_WIN_INSTALLER
+   ${CleanMaintenanceServiceLogs} "Mozilla\Firefox"
++!endif
+ 
+   ${RemoveDeprecatedFiles}
+   ${RemovePrecompleteEntries} "false"
+@@ -539,8 +564,10 @@
+ 
+   StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\$R9"
+   ${CreateRegKey} "$RegHive" "$0" 0
++!ifndef FLOORP_EXPERIMENTAL_WIN_INSTALLER
+   StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\plugin-container.exe"
+   ${CreateRegKey} "$RegHive" "$0" 0
++!endif
+ 
+   ${If} $RegHive == "HKLM"
+     ; Set the permitted LSP Categories
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -483,7 +483,9 @@
+   ${EndIf}
+ 
+   ; Clean up old maintenance service logs
++!ifndef FLOORP_EXPERIMENTAL_WIN_INSTALLER
+   ${un.CleanMaintenanceServiceLogs} "Mozilla\Firefox"
++!endif
+ 
+   ; Remove any app model id's stored in the registry for this install path
+   DeleteRegValue HKCU "Software\Mozilla\${AppName}\TaskBarIDs" "$INSTDIR"
+@@ -579,12 +581,14 @@
+     StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\${FileMainEXE}"
+     DeleteRegKey HKLM "$0"
+     DeleteRegKey HKCU "$0"
++!ifndef FLOORP_EXPERIMENTAL_WIN_INSTALLER
+     StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\plugin-container.exe"
+     DeleteRegKey HKLM "$0"
+     DeleteRegKey HKCU "$0"
+     StrCpy $0 "Software\Classes\MIME\Database\Content Type\application/x-xpinstall;app=firefox"
+     DeleteRegKey HKLM "$0"
+     DeleteRegKey HKCU "$0"
++!endif
+   ${Else}
+     ReadRegStr $R1 HKLM "$0" ""
+     ${un.RemoveQuotesFromPath} "$R1" $R1
