@@ -46,6 +46,7 @@ avoid-dot-mozilla-without-xdg:
         # its scrubbed environment forbids inherited XDG overrides.
         - .github/workflows/scripts/qa3_native_transport.py
         - testing/talos/talos/heavy.py
+        - testing/talos/talos/unittests/test_heavy.py
         - toolkit/crashreporter/crash_helper_server/src/logging/env.rs
         - toolkit/moz.configure
         - toolkit/xre/nsXREDirProvider.cpp

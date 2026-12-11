@@ -8,6 +8,7 @@
 
 #include "RubyUtils.h"
 #include "gfxContext.h"
+#include "mozilla/AutoRestore.h"
 #include "mozilla/Casting.h"
 #include "mozilla/IntegerRange.h"
 #include "mozilla/Maybe.h"
@@ -739,8 +740,7 @@ static void CreateContinuation(nsIFrame* aFrame,
   // Have to special case floating first letter frames because the continuation
   // doesn't go in the first letter frame. The continuation goes with the rest
   // of the text that the first letter frame was made out of.
-  if (parent->IsLetterFrame() && parent->IsFloating()) {
-    nsFirstLetterFrame* letterFrame = do_QueryFrame(parent);
+  if (nsFloatingFirstLetterFrame* letterFrame = do_QueryFrame(parent)) {
     letterFrame->CreateContinuationForFloatingParent(aFrame, aNewFrame,
                                                      aIsFluid);
     return;
@@ -1538,6 +1538,7 @@ nscoord nsBidiPresUtils::ReorderFrames(nsIFrame* aFirstFrameOnLine,
     auto bidiData = nsBidiPresUtils::GetFrameBidiData(aFirstFrameOnLine);
     nsContinuationStates continuationStates;
     InitContinuationStates(aFirstFrameOnLine, &continuationStates);
+    continuationStates.mVisitOrderWM = aLineWM;
     return aStart + RepositionFrame(aFirstFrameOnLine,
                                     bidiData.embeddingLevel.IsLTR(), aStart,
                                     &continuationStates, aLineWM, false,
@@ -1687,7 +1688,7 @@ BidiEmbeddingLevel nsBidiPresUtils::GetFrameBaseLevel(const nsIFrame* aFrame) {
 
 void nsBidiPresUtils::IsFirstOrLast(nsIFrame* aFrame,
                                     nsContinuationStates* aContinuationStates,
-                                    bool aSpanDirMatchesLineDir,
+                                    bool aSpanDirMatchesVisitDir,
                                     bool& aIsFirst /* out */,
                                     bool& aIsLast /* out */) {
   /*
@@ -1746,7 +1747,7 @@ void nsBidiPresUtils::IsFirstOrLast(nsIFrame* aFrame,
 
   lastInLineOrder = (firstFrameState->mFrameCount == 1);
 
-  if (aSpanDirMatchesLineDir) {
+  if (aSpanDirMatchesVisitDir) {
     aIsFirst = firstInLineOrder;
     aIsLast = lastInLineOrder;
   } else {
@@ -1841,6 +1842,9 @@ nscoord nsBidiPresUtils::RepositionRubyFrame(
   WritingMode frameWM = aFrame->GetWritingMode();
   bool isLTR = frameWM.IsBidiLTR();
   nsSize frameSize = aFrame->GetSize();
+  AutoRestore<WritingMode> restoreVisitOrderWM(
+      aContinuationStates->mVisitOrderWM);
+  aContinuationStates->mVisitOrderWM = frameWM;
   if (frameType == LayoutFrameType::Ruby) {
     icoord += aBorderPadding.IStart(frameWM);
     // Reposition ruby segments in a ruby container
@@ -1907,13 +1911,14 @@ nscoord nsBidiPresUtils::RepositionFrame(
 
   bool isFirst, isLast;
   WritingMode frameWM = aFrame->GetWritingMode();
-  IsFirstOrLast(aFrame, aContinuationStates,
-                aContainerWM.IsBidiLTR() == frameWM.IsBidiLTR(),
-                isFirst /* out */, isLast /* out */);
+  IsFirstOrLast(
+      aFrame, aContinuationStates,
+      aContinuationStates->mVisitOrderWM.IsBidiLTR() == frameWM.IsBidiLTR(),
+      isFirst /* out */, isLast /* out */);
 
   // We only need the margin if the frame is first or last in its own
-  // writing mode, but we're traversing the frames in the order of the
-  // container's writing mode. To get the right values, we set start and
+  // writing mode, but we're traversing the frames in the order of
+  // mVisitOrderWM. To get the right values, we set start and
   // end margins on a logical margin in the frame's writing mode, and
   // then convert the margin to the container's writing mode to set the
   // coordinates.
@@ -1972,6 +1977,20 @@ nscoord nsBidiPresUtils::RepositionFrame(
     }
     icoord += reverseDir ? borderPadding.IStart(frameWM)
                          : borderPadding.IEnd(frameWM);
+    // The children were positioned relative to frameISize, which reflects
+    // the logical-order layout. If border/padding on descendants has moved
+    // with the visual order, the actual size differs, so fix up the children.
+    if (icoord != frameISize) {
+      nsSize actualSize = LogicalSize(frameWM, icoord, aFrame->BSize())
+                              .GetPhysicalSize(frameWM);
+      for (nsIFrame* f : aFrame->PrincipalChildList()) {
+        LogicalRect r = f->GetLogicalRect(frameWM, frameSize);
+        if (reverseDir) {
+          r.IStart(frameWM) += icoord - frameISize;
+        }
+        f->SetRect(frameWM, r, actualSize);
+      }
+    }
   }
 
   // In the following variables, if aContainerReverseDir is true, i.e.
@@ -2012,6 +2031,7 @@ nscoord nsBidiPresUtils::RepositionInlineFrames(const BidiLineData& aBld,
                                                 nscoord aStart) {
   nsContinuationStates continuationStates;
   aBld.InitContinuationStates(&continuationStates);
+  continuationStates.mVisitOrderWM = aLineWM;
 
   if (aLineWM.IsBidiLTR()) {
     for (auto index : IntegerRange(aBld.VisualFrameCount())) {

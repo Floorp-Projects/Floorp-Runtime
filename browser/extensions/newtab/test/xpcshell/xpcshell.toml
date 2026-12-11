@@ -24,6 +24,7 @@ support-files = ["topstories.json"]
 ["test_ExternalComponentsFeed.js"]
 
 ["test_FramedWidgetsFeed.js"]
+head = "head.js head_WidgetsMerinoResult.js"
 
 ["test_HighlightsFeed.js"]
 
@@ -48,6 +49,7 @@ support-files = ["topstories.json"]
 ["test_NewTabMessaging.js"]
 
 ["test_PictureOfTheDayFeed.js"]
+head = "head.js head_WidgetsMerinoResult.js"
 
 ["test_PlacesFeed.js"]
 
@@ -69,12 +71,20 @@ tags = "remote-settings"
 
 ["test_StartupCacheInit.js"]
 
-["test_StocksFeed.js"]
-
 ["test_Store.js"]
 
 ["test_TelemetryFeed.js"]
+head = "head.js head_TelemetryFeed.js"
 support-files = ["../schemas/*.schema.json"]
+
+["test_TelemetryFeed_contentDwell.js"]
+head = "head.js head_TelemetryFeed.js"
+
+["test_TelemetryFeed_dwellTime.js"]
+head = "head.js head_TelemetryFeed.js"
+
+["test_TelemetryFeed_userEvents.js"]
+head = "head.js head_TelemetryFeed.js"
 
 ["test_ThompsonSample.js"]
 
@@ -96,3 +106,7 @@ tags = "remote-settings"
 ["test_WallpaperFileNames.js"]
 
 ["test_WeatherFeed.js"]
+head = "head.js head_WidgetsMerinoResult.js"
+
+["test_WidgetsMerinoResult.js"]
+head = "head.js head_WidgetsMerinoResult.js"

@@ -555,9 +555,15 @@ export const QueryCache = {
           } catch {
             bs = lazy.BackupService.init();
           }
-          return bs.findBackupsInWellKnownLocations({
+          const info = await bs.findBackupsInWellKnownLocations({
             source: "onboarding",
           });
+          // Convert all properties to booleans to avoid exposing paths.
+          return {
+            found: !!info.found,
+            backupFileToRestore: !!info.backupFileToRestore,
+            multipleBackupsFound: !!info.multipleBackupsFound,
+          };
         },
       }
     ),
@@ -1087,6 +1093,11 @@ const TargetingGetters = {
     }
 
     return false;
+  },
+  get hasBrowserWindow() {
+    return [...Services.wm.getEnumerator("navigator:browser")].some(
+      win => !win.closed && !!win.gBrowser
+    );
   },
   get hasActiveAIWindow() {
     return !!lazy.AIWindow?.hasActiveAIWindows?.();
@@ -1698,6 +1709,13 @@ const TargetingGetters = {
       return false;
     }
     return win.document.documentElement.hasAttribute("taskbartab");
+  },
+
+  get isFullScreen() {
+    let win = lazy.BrowserWindowTracker.getTopWindow({
+      allowFromInactiveWorkspace: true,
+    });
+    return !!win?.fullScreen;
   },
 
   get canRestoreLastSession() {

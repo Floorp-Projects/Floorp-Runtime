@@ -407,7 +407,8 @@ nsresult CharacterData::BindToTree(BindContext& aContext, nsINode& aParent) {
   if (connected) {
     // Clear the lazy frame construction bits.
     // XXX Why here?
-    UnsetFlags(NODE_NEEDS_FRAME | NODE_DESCENDANTS_NEED_FRAMES);
+    UnsetStyleFlags(NodeStyleFlags::NeedsFrame |
+                    NodeStyleFlags::DescendantsNeedFrames);
     if (mBuffer.IsBidi()) {
       aContext.OwnerDoc().SetBidiEnabled();
     }
@@ -423,7 +424,7 @@ nsresult CharacterData::BindToTree(BindContext& aContext, nsINode& aParent) {
 
   // Ensure we only do these once, in the case we move the shadow host around.
   if (aContext.SubtreeRootChanges()) {
-    HandleShadowDOMRelatedInsertionSteps(hadParent);
+    HandleShadowDOMRelatedInsertionSteps(hadParent, aContext.IsMove());
   }
 
   MOZ_ASSERT(OwnerDoc() == aParent.OwnerDoc(), "Bound to wrong document");

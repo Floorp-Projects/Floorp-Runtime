@@ -290,7 +290,11 @@ static bool PrepareForInsertion(nsIContent* aNode, nsIContent* aParent,
 }
 
 bool nsHtml5TreeOperation::CanInsert(nsIContent* aNode, nsIContent* aParent) {
-  return !aNode->HasChildren() || !aParent->IsInclusiveDescendantOf(aNode);
+  if (!aNode->HasChildren() && !aNode->GetShadowRoot() &&
+      !aNode->IsTemplateElement()) {
+    return true;
+  }
+  return !nsContentUtils::ContentIsHostIncludingDescendantOf(aParent, aNode);
 }
 
 static MOZ_ALWAYS_INLINE nsresult
@@ -602,7 +606,9 @@ void nsHtml5TreeOperation::SetHTMLElementAttributes(
     aElement->SetParserHadDuplicateAttributeError();
   }
   // Custom element constructors might have set our attributes already.
-  const bool mightHaveAttrs = aElement->HasCustomElementData();
+  const bool mightHaveAttrs =
+      aElement->HasCustomElementData() ||
+      !aElement->State().HasState(ElementState::DEFINED);
   for (nsHtml5AttributeEntry& entry : *aAttributes) {
     nsHtml5String& val = entry.ValueRef();
     nsAtom* localName = entry.NameHTML();

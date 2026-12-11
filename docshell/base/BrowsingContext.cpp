@@ -81,7 +81,6 @@
 #include "nsIXULRuntime.h"
 
 #include "mozilla/dom/WorkerCommon.h"
-#include "nsAboutProtocolUtils.h"
 #include "nsExternalHelperAppService.h"
 #include "nsDocShell.h"
 #include "nsDocShellLoadState.h"
@@ -2292,46 +2291,56 @@ nsresult BrowsingContext::CheckFramebusting(nsDocShellLoadState* aLoadState) {
     return NS_OK;
   }
 
-  const auto& sourceBC = aLoadState->SourceBrowsingContext();
-  if (sourceBC.IsNull()) {
+  const auto& maybeSourceBC = aLoadState->SourceBrowsingContext();
+  if (maybeSourceBC.IsNull()) {
     return NS_OK;
   }
 
-  if (BrowsingContext* bc = sourceBC.GetMaybeDiscarded()) {
+  if (BrowsingContext* sourceBC = maybeSourceBC.GetMaybeDiscarded()) {
     // If the source lives in a different top-level browser, it is a
     // cross-tab navigation (e.g. via window.opener) and allowed.
-    if (bc->BrowserId() != BrowserId()) {
+    if (sourceBC->BrowserId() != BrowserId()) {
       return NS_OK;
     }
 
-    if (bc->GetCurrentWindowContext() &&
-        bc->GetCurrentWindowContext()->GetIsFramebustingAllowed()) {
+    if (sourceBC->GetCurrentWindowContext() &&
+        sourceBC->GetCurrentWindowContext()->GetIsFramebustingAllowed()) {
       return NS_OK;
     }
 
-    for (auto* context = bc->GetCurrentWindowContext(); context;
+    for (auto* context = sourceBC->GetCurrentWindowContext(); context;
          context = context->GetParentWindowContext()) {
       if (context->CanFramebust()) {
         return NS_OK;
       }
     }
 
-    if (bc->GetDOMWindow()) {
-      nsGlobalWindowOuter::Cast(bc->GetDOMWindow())
-          ->FireRedirectBlockedEvent(aLoadState->URI());
+    // If the source, the top-level document and the destination are all
+    // same-site, it is allowed.
+    Document* topDoc = GetExtantDocument();
+    Document* sourceDoc = sourceBC->GetExtantDocument();
+    if (topDoc && topDoc->NodePrincipal()->IsSameSite(aLoadState->URI()) &&
+        sourceDoc &&
+        sourceDoc->NodePrincipal()->IsSameSite(aLoadState->URI())) {
+      return NS_OK;
     }
 
     nsAutoCString frameURL;
-    if (bc->GetDocument() &&
-        NS_SUCCEEDED(
-            bc->GetDocument()->GetPrincipal()->GetAsciiSpec(frameURL))) {
+    if (sourceDoc &&
+        NS_SUCCEEDED(sourceDoc->GetPrincipal()->GetAsciiSpec(frameURL))) {
       nsContentUtils::ReportToConsoleNonLocalized(
           NS_ConvertUTF8toUTF16(nsPrintfCString(
               R"(Attempting to navigate the top-level browsing context from )"
               R"(frame with url "%s" which is neither same-origin nor has )"
-              R"(the required user interaction.)",
+              R"(the required user interaction. Same-site frames may only )"
+              R"(navigate the top-level browsing context to same-site URLs.)",
               frameURL.get())),
-          nsIScriptError::errorFlag, "DOM"_ns, bc->GetDocument());
+          nsIScriptError::errorFlag, "DOM"_ns, sourceDoc);
+    }
+
+    if (sourceBC->GetDOMWindow()) {
+      nsGlobalWindowOuter::Cast(sourceBC->GetDOMWindow())
+          ->FireRedirectBlockedEvent(aLoadState->URI());
     }
   }
 
@@ -2425,17 +2434,10 @@ nsresult BrowsingContext::LoadURI(nsDocShellLoadState* aLoadState,
         !ContentTriggeredURILoadIsAllowed(aLoadState->URI(),
                                           effectiveRemoteType)) {
 #ifdef DEBUG
-      nsAutoCString aboutModuleOrScheme;
-      if (aLoadState->URI()->SchemeIs("about")) {
-        (void)NS_GetAboutModuleName(aLoadState->URI(), aboutModuleOrScheme);
-        aboutModuleOrScheme.InsertLiteral("about:", 0);
-      } else {
-        aLoadState->URI()->GetScheme(aboutModuleOrScheme);
-        aboutModuleOrScheme.AppendLiteral(":");
-      }
-      MOZ_CRASH_UNSAFE_PRINTF("Illegal load attempt of %s URL from %s",
-                              aboutModuleOrScheme.get(),
-                              effectiveRemoteType.StringifyKind().get());
+      MOZ_CRASH_UNSAFE_PRINTF(
+          "Illegal load attempt of %s URL from %s",
+          AboutModuleOrSchemeForCrash(aLoadState->URI()).get(),
+          effectiveRemoteType.StringifyKind().get());
 #endif
 
       return NS_ERROR_UNEXPECTED;

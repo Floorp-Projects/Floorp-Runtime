@@ -58,6 +58,7 @@ UNCOMMON_TRY_TASK_LABELS = [
     r"-artifact[/-]",  # Artifact build test jobs - Bug 1945658
     r"-ccov",
     r"-profiling-",  # talos/raptor profiling jobs are run too often
+    r"-test-verify-path",  # Expensive, bug 2098497
     r"-32-.*-webgpu",  # webgpu gets little benefit from these tests.
     r"-asan-.*-webgpu",
     r"-tsan-.*-webgpu",
@@ -906,6 +907,8 @@ def target_tasks_general_perf_testing(full_task_graph, parameters, graph_config)
         attributes = task.attributes
         if attributes.get("unittest_suite") != "raptor":
             return False
+        if attributes.get("ab_profiles"):
+            return False
 
         try_name = attributes.get("raptor_try_name")
 
@@ -919,8 +922,12 @@ def target_tasks_general_perf_testing(full_task_graph, parameters, graph_config)
         if "speedometer2" in try_name:
             return False
 
+        # Bug 2077267 - Only runs in the daily mozilla-central crons
+        if "speedometer3-a11y" in try_name:
+            return False
+
         # Bug 1867669 - Temporarily disable all live site tests
-        if "live" in try_name and "sheriffed" not in try_name:
+        if "live" in try_name:
             return False
 
         if "network-bench" in try_name:
@@ -929,10 +936,6 @@ def target_tasks_general_perf_testing(full_task_graph, parameters, graph_config)
         # Desktop selection
         if accept_raptor_desktop_build(platform):
             # Select some browsertime tasks as desktop smoke-tests
-            if "responsiveness" in try_name and "chrome" in try_name:
-                # Disabled chrome responsiveness tests temporarily in bug 1898351
-                # due to frequent failures
-                return False
             # Bug 1961141 - Disable unity webgl for chrome windows
             if "chrome-unity-webgl" in try_name and "windows11" in platform:
                 return False
@@ -1077,6 +1080,12 @@ def target_tasks_speedometer_tests(full_task_graph, parameters, graph_config):
             return False
 
         try_name = attributes.get("raptor_try_name")
+        # Bug 2077267 - Run Speedometer 3 with accessibility enabled daily
+        if (
+            "firefox-speedometer3-a11y" in try_name
+            or "speedometer3-a11y-mobile-fenix" in try_name
+        ) and ("shippable" in platform or "nightlyasrelease" in platform):
+            return True
         if accept_raptor_desktop_build(platform):
             if (
                 "browsertime" in try_name
@@ -1539,6 +1548,10 @@ def target_tasks_daily_beta_perf(full_task_graph, parameters, graph_config):
         if "speedometer2" in try_name:
             return False
 
+        # Bug 2077267 - Only runs in the daily mozilla-central crons
+        if "speedometer3-a11y" in try_name:
+            return False
+
         # Select beta tasks for awsy
         if "awsy" in try_name:
             if accept_awsy_task(try_name, platform):
@@ -1616,6 +1629,10 @@ def target_tasks_weekly_release_perf(full_task_graph, parameters, graph_config):
 
         # Bug 2014270 - Disable speedometer2 on production branches
         if "speedometer2" in try_name:
+            return False
+
+        # Bug 2077267 - Only runs in the daily mozilla-central crons
+        if "speedometer3-a11y" in try_name:
             return False
 
         # Select release tasks for awsy
