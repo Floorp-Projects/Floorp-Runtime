@@ -85,7 +85,15 @@ if [[ -d ".github/assets/branding" ]]; then
   cp -r ./.github/assets/branding/* ./browser/branding/
 
   # Select branding based on debug mode
-  if [[ "$DEBUG" == "true" ]]; then
+  if [[ -n "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ]]; then
+    if [[ "$DEBUG" != "false" || "$PGO" != "false" ]]; then
+      echo "Product identity validation requires an optimized non-PGO build" >&2
+      exit 2
+    fi
+    BRANDING="$(python3 .github/workflows/scripts/runtime_product_identity.py \
+      --mozconfig mozconfig --branding-root browser/branding \
+      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR")"
+  elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
     BRANDING="browser/branding/floorp-daylight"
     echo "Using debug branding: floorp-daylight"

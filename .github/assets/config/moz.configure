@@ -3,8 +3,22 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 imply_option("MOZ_APP_VENDOR", "Ablaze")
-imply_option("MOZ_APP_PROFILE", "Floorp")
 imply_option("MOZ_APP_UA_NAME", "Firefox")
+
+option(
+    env="FLOORP_RUNTIME_APP_PROFILE",
+    nargs=1,
+    choices=("Floorp-Daylight", "Floorp-Starlight"),
+    help="Select a Floorp Runtime validation profile namespace",
+)
+
+
+@depends("FLOORP_RUNTIME_APP_PROFILE")
+def floorp_app_profile(value):
+    return value[0] if value else "Floorp"
+
+
+imply_option("MOZ_APP_PROFILE", floorp_app_profile)
 
 imply_option("MOZ_REQUIRE_SIGNING", False, reason="Disable signing requirement for development builds")
 imply_option("MOZ_TELEMETRY_REPORTING", False, reason="Disable telemetry reporting")
