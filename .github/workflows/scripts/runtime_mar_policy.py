@@ -80,7 +80,13 @@ def _native_output(updater, option):
         timeout=30,
         cwd=executable.parent,
     )
-    return result.stdout.strip() if result.returncode == 0 else ""
+    if result.returncode != 0:
+        diagnostic = result.stderr.strip() or result.stdout.strip() or "no output"
+        raise ValueError(
+            f"native updater {option} exited with status {result.returncode} "
+            f"({diagnostic[:1000]!r})"
+        )
+    return result.stdout.strip()
 
 
 def verify_staging_mar_artifact(

@@ -162,6 +162,27 @@ class StagingMARPolicyTests(unittest.TestCase):
             self.verify()
 
     @patch("runtime_mar_policy.subprocess.run")
+    def test_native_probe_failure_reports_exit_status_and_diagnostic(self, run):
+        self.updater.write_bytes(b"updater\x00" + self.cert.read_bytes())
+        self.settings.write_text(
+            "[Settings]\nACCEPTED_MAR_CHANNEL_IDS=test-floorp-daylight\n",
+            encoding="utf-8",
+        )
+        run.return_value = subprocess.CompletedProcess(
+            (),
+            127,
+            "Floorp staging MAR: 'test-floorp-daylight'\n",
+            "error while loading shared libraries: libexample.so\n",
+        )
+
+        with self.assertRaises(ValueError) as error:
+            self.verify()
+
+        self.assertIn("--floorp-staging-mar-channel", str(error.exception))
+        self.assertIn("127", str(error.exception))
+        self.assertIn("libexample.so", str(error.exception))
+
+    @patch("runtime_mar_policy.subprocess.run")
     def test_macos_requires_compiled_framework_and_exact_native_observation(self, run):
         self.updater.write_bytes(b"updater\x00" + self.cert.read_bytes())
         self.settings.write_bytes(b"Mach-O\x00test-floorp-daylight\x00")
