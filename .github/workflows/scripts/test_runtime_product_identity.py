@@ -10,7 +10,7 @@ import sys
 import unittest
 import warnings
 import zipfile
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -316,6 +316,81 @@ RemotingName=floorp-starlight
         self.assertEqual(
             json.loads(stdout.getvalue())["observed_linux_profile"], profile
         )
+
+    def test_failed_native_probe_reports_bounded_loader_stderr(self):
+        build_id = "20261208175451"
+        binary = self.root / "floorp"
+        binary.touch()
+        output = self.root / "observation.json"
+        command = [
+            "verify_runtime_product.py",
+            "--binary",
+            str(binary),
+            "--flavor",
+            "starlight",
+            "--expected-build-id",
+            build_id,
+            "--artifact-id",
+            "123",
+            "--artifact-digest",
+            "sha256:" + "a" * 64,
+            "--output",
+            str(output),
+        ]
+        probe_output = {
+            "--full-version": f"Ablaze Floorp 162.0 {build_id} {build_id}\n",
+            "--xpcshell": 'FLOORP_NATIVE_CHANNEL ["starlight","starlight"]\n',
+        }
+        loader_error = "error while loading shared libraries: libfixture-gtk.so"
+        for failed_probe in ("--full-version", "--xpcshell", "-CreateProfile"):
+            with self.subTest(probe=failed_probe), ExitStack() as stack:
+                calls = []
+
+                def run_probe(argv, **kwargs):
+                    probe = argv[1]
+                    calls.append(probe)
+                    if probe == failed_probe:
+                        raise subprocess.CalledProcessError(
+                            127,
+                            argv,
+                            output="native stdout is not a diagnostic",
+                            stderr=loader_error
+                            + "\nloader detail\x1b"
+                            + "\x1b" * 8192
+                            + "tail beyond diagnostic limit",
+                        )
+                    return subprocess.CompletedProcess(argv, 0, probe_output[probe], "")
+
+                stderr = io.StringIO()
+                stack.enter_context(patch.object(sys, "argv", command))
+                stack.enter_context(
+                    patch(
+                        "verify_runtime_product.os.uname",
+                        return_value=SimpleNamespace(sysname="Linux", machine="x86_64"),
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch(
+                        "verify_runtime_product.subprocess.run", side_effect=run_probe
+                    )
+                )
+                stack.enter_context(redirect_stderr(stderr))
+                with self.assertRaises(SystemExit) as result:
+                    verify_runtime_product()
+                self.assertEqual(result.exception.code, 2)
+                self.assertEqual(calls[-1], failed_probe)
+                diagnostic = stderr.getvalue().split("error: ", 1)[1]
+                self.assertIn(loader_error, diagnostic)
+                self.assertIn(failed_probe, diagnostic)
+                self.assertIn("127", diagnostic)
+                self.assertIn(r"\nloader detail\x1b", diagnostic)
+                self.assertEqual(diagnostic.count("\n"), 1)
+                self.assertIn("truncated", diagnostic)
+                self.assertNotIn("tail beyond diagnostic limit", diagnostic)
+                self.assertNotIn("native stdout is not a diagnostic", diagnostic)
+                self.assertLess(len(diagnostic), 2048)
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
