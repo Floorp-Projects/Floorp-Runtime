@@ -40,6 +40,14 @@ fi
 
 cd "$GITHUB_WORKSPACE"
 
+if [[ -n "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}${FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256:-}" ]] &&
+   [[ -z "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ||
+      -z "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}" ||
+      -z "${FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256:-}" ]]; then
+  echo "Staging MAR trust requires an isolated validation flavor, public certificate and SHA-256 pin" >&2
+  exit 2
+fi
+
 # Apply debug patches if in debug mode
 if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
   python3 .github/workflows/scripts/runtime_native_debug.py verify-product --source "$GITHUB_WORKSPACE"
@@ -93,6 +101,15 @@ if [[ -d ".github/assets/branding" ]]; then
     BRANDING="$(python3 .github/workflows/scripts/runtime_product_identity.py \
       --mozconfig mozconfig --branding-root browser/branding \
       --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR")"
+    if [[ -n "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}" ]]; then
+      MAR_PATCH=.github/patches/staging-mar-trust.patch
+      git apply --check --whitespace=error-all "$MAR_PATCH"
+      python3 .github/workflows/scripts/runtime_mar_policy.py configure \
+        --mozconfig mozconfig --updater-source toolkit/mozapps/update/updater \
+        --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR" --certificate "$FLOORP_RUNTIME_STAGING_MAR_CERT" \
+        --certificate-sha256 "$FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256"
+      git apply --whitespace=error-all "$MAR_PATCH"
+    fi
   elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
     BRANDING="browser/branding/floorp-daylight"
