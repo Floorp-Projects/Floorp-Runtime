@@ -377,13 +377,17 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpChannelVersion.j
 new file mode 100644
 --- /dev/null
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpChannelVersion.js
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,90 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 +
-+const { classifyFloorpUpdate, parseFloorpMachineVersion } =
-+  ChromeUtils.importESModule("resource://gre/modules/FloorpUpdateVersion.sys.mjs");
++const {
++  classifyFloorpUpdate,
++  getFloorpSnapshotElevationVersion,
++  matchesFloorpElevationVersion,
++  parseFloorpMachineVersion,
++} = ChromeUtils.importESModule("resource://gre/modules/FloorpUpdateVersion.sys.mjs");
 +
 +add_task(async function sharedChannelVersionContract() {
 +  const path = do_get_file("floorp-channel-machine-versions.json").path;
@@ -397,6 +401,71 @@ new file mode 100644
 +  }
 +  for (const { name, local, remote, comparison } of orderCases) {
 +    Assert.equal(classifyFloorpUpdate(local, remote), comparison, name);
++  }
++});
++
++add_task(function elevationOptOutFollowsSnapshotVersion() {
++  const previous = getFloorpSnapshotElevationVersion("daylight", {
++    appVersion2: "12.21.5-daylight.65535",
++    buildID2: "previous-build-id",
++  });
++  const retry = getFloorpSnapshotElevationVersion("daylight", {
++    appVersion2: "12.21.5-daylight.65535",
++    buildID2: "different-build-id",
++  });
++  const next = getFloorpSnapshotElevationVersion("daylight", {
++    appVersion2: "12.22.0-daylight.1",
++  });
++  Assert.ok(
++    matchesFloorpElevationVersion(previous, "162.0b1", retry),
++    "Preserve opt-out for the same snapshot machine version"
++  );
++  Assert.ok(
++    !matchesFloorpElevationVersion(previous, "162.0b1", next),
++    "A higher Daylight base gets a new key even when its sequence resets"
++  );
++
++  const starlightPrevious = getFloorpSnapshotElevationVersion("starlight", {
++    appVersion2: "0.1.0-starlight.8",
++  });
++  const starlightNext = getFloorpSnapshotElevationVersion("starlight", {
++    appVersion2: "0.1.0-starlight.9",
++  });
++  Assert.ok(
++    !matchesFloorpElevationVersion(starlightPrevious, "162.0b1", starlightNext),
++    "A later Starlight sequence gets a new key"
++  );
++});
++
++add_task(function elevationPreservesLegacyRules() {
++  const offer = { appVersion2: "12.22.0-daylight.1" };
++  const next = getFloorpSnapshotElevationVersion("daylight", offer);
++  Assert.ok(
++    matchesFloorpElevationVersion("162.0b1", "162.0b1", next),
++    "Honor a previously saved Gecko opt-out for this Gecko version"
++  );
++  Assert.ok(
++    !matchesFloorpElevationVersion("162.0b1", "162.0b2", next),
++    "A Gecko bump supersedes a legacy opt-out"
++  );
++  Assert.ok(
++    matchesFloorpElevationVersion("162.0.0", "162.0", null),
++    "Stable and legacy beta keep Gecko version equivalence"
++  );
++  for (const [channel, update] of [
++    ["release", offer],
++    ["beta", offer],
++    ["default", offer],
++    ["starlight", offer],
++    ["daylight", { appVersion2: "12.22.0-daylight.01" }],
++    ["daylight", { ...offer, unsupported: true }],
++    ["daylight", {}],
++  ]) {
++    Assert.equal(
++      getFloorpSnapshotElevationVersion(channel, update),
++      null,
++      `Use the Gecko version when ${channel} has no supported product offer`
++    );
 +  }
 +});
 diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json b/toolkit/mozapps/update/tests/unit_aus_update/floorp-channel-machine-versions.json
