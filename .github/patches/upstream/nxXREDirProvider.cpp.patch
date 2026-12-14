@@ -1,8 +1,8 @@
 diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
-index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1e2bbe188 100644
+index f6437f0a8b0..15b998ab6b7 100644
 --- a/toolkit/xre/nsXREDirProvider.cpp
 +++ b/toolkit/xre/nsXREDirProvider.cpp
-@@ -1321,6 +1321,16 @@ bool nsXREDirProvider::IsForceLegacyHome() {
+@@ -1335,6 +1335,16 @@ bool nsXREDirProvider::IsForceLegacyHome() {
  #  endif
  }
  
@@ -19,7 +19,7 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1
  /* static */
  nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
    // This might happen in xpcshell so assert that it is indeed in a xpcshell
-@@ -1343,6 +1353,12 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
+@@ -1357,6 +1367,12 @@ nsresult nsXREDirProvider::AppendFromAppData(nsIFile* aFile, bool aIsDotted) {
      }
  #  endif
      profile.Append(gAppData->profile);
@@ -32,7 +32,7 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1
      MOZ_TRY(aFile->AppendRelativeNativePath(profile));
    } else {
      nsAutoCString vendor;
-@@ -1390,8 +1406,9 @@ bool nsXREDirProvider::LegacyHomeExists(nsIFile** aFile) {
+@@ -1404,8 +1420,9 @@ bool nsXREDirProvider::LegacyHomeExists(nsIFile** aFile) {
    rv = localDir->Exists(&exists);
    NS_ENSURE_SUCCESS(rv, false);
  
@@ -44,7 +44,18 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1
      nsCOMPtr<nsIFile> userDir;
      rv = parentDir->Clone(getter_AddRefs(userDir));
      NS_ENSURE_SUCCESS(rv, false);
-@@ -1520,22 +1537,15 @@ nsresult nsXREDirProvider::GetLegacyOrXDGHomePath(const char* aHomeDir,
+@@ -1500,6 +1517,10 @@ nsresult nsXREDirProvider::GetLegacyOrXDGConfigHome(const char* aHomeDir,
+ nsresult nsXREDirProvider::GetLegacyOrXDGHomePath(const char* aHomeDir,
+                                                   nsIFile** aFile,
+                                                   bool aForceLegacy) {
++  if (!aForceLegacy && gAppData && gAppData->HasFloorpSnapshotIdentity()) {
++    return GetLegacyOrXDGConfigHome(aHomeDir, aFile);
++  }
++
+   nsCOMPtr<nsIFile> parentDir;
+   nsDependentCString homeDir(aHomeDir);
+ 
+@@ -1534,22 +1555,15 @@ nsresult nsXREDirProvider::GetLegacyOrXDGHomePath(const char* aHomeDir,
        return NS_OK;
      }
  
@@ -71,7 +82,7 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1
        MOZ_TRY(NS_NewNativeLocalFile(nsDependentCString(aHomeDir),
                                      getter_AddRefs(localDir)));
      } else {
-@@ -1599,10 +1609,10 @@ nsresult nsXREDirProvider::AppendProfilePath(nsIFile* aFile, bool aLocal) {
+@@ -1613,10 +1627,10 @@ nsresult nsXREDirProvider::AppendProfilePath(nsIFile* aFile, bool aLocal) {
    if (!profile.IsEmpty()) {
      rv = AppendProfileString(aFile, profile.get());
    } else {
@@ -86,3 +97,61 @@ index dcce3335e14f9f5d3c0b9fe6a86527be6011c143..9933da65208960f41bdc80de801f2fd1
      rv = aFile->AppendNative(appName);
    }
    NS_ENSURE_SUCCESS(rv, rv);
+@@ -1634,6 +1648,7 @@ nsresult nsXREDirProvider::AppendProfilePath(nsIFile* aFile, bool aLocal) {
+   // profile is already under ~/.cache or XDG_CACHE_HOME).
+   if (!aLocal
+ #  if defined(MOZ_WIDGET_GTK)
++      && (!gAppData || !gAppData->HasFloorpSnapshotIdentity())
+       && (IsForceLegacyHome() || LegacyHomeExists(nullptr))
+ #  endif
+   ) {
+diff --git a/xpcom/build/XREAppData.h b/xpcom/build/XREAppData.h
+index 644864305ec..e75890a31df 100644
+--- a/xpcom/build/XREAppData.h
++++ b/xpcom/build/XREAppData.h
+@@ -188,6 +188,8 @@ class XREAppData {
+   sandbox::BrokerServices* sandboxBrokerServices = nullptr;
+ #endif
+ 
++  bool HasFloorpSnapshotIdentity() const;
++
+   // Returns a name suitable for DBUS services. In particular, it ensures that
+   // the name is a valid object-path element:
+   // https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-marshaling-object-path
+diff --git a/xpcom/glue/XREAppData.cpp b/xpcom/glue/XREAppData.cpp
+index 444a5b8b338..1809013f112 100644
+--- a/xpcom/glue/XREAppData.cpp
++++ b/xpcom/glue/XREAppData.cpp
+@@ -31,6 +31,20 @@ XREAppData& XREAppData::operator=(const StaticXREAppData& aOther) {
+ 
+ XREAppData& XREAppData::operator=(const XREAppData& aOther) = default;
+ 
++bool XREAppData::HasFloorpSnapshotIdentity() const {
++  if (!vendor || !name || !profile || !remotingName ||
++      !nsDependentCString(vendor).Equals("Ablaze"_ns,
++                                         nsCaseInsensitiveCStringComparator) ||
++      !nsDependentCString(name).Equals("Floorp"_ns,
++                                       nsCaseInsensitiveCStringComparator)) {
++    return false;
++  }
++  return (strcmp(profile, "Floorp-Daylight") == 0 &&
++          strcmp(remotingName, "floorp-daylight") == 0) ||
++         (strcmp(profile, "Floorp-Starlight") == 0 &&
++          strcmp(remotingName, "floorp-starlight") == 0);
++}
++
+ void XREAppData::SanitizeNameForDBus(nsACString& aName) {
+   auto IsValidDBusNameChar = [](char aChar) {
+     return IsAsciiAlpha(aChar) || IsAsciiDigit(aChar) || aChar == '_';
+@@ -52,7 +66,11 @@ void XREAppData::GetDBusAppName(nsACString& aName) const {
+   if (env) {
+     aName.Assign(env);
+   } else {
++#ifdef MOZ_WIDGET_GTK
++    aName.Assign(HasFloorpSnapshotIdentity() ? remotingName : name);
++#else
+     aName.Assign(name);
++#endif
+     ToLowerCase(aName);
+     SanitizeNameForDBus(aName);
+   }
