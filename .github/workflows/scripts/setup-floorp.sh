@@ -110,6 +110,10 @@ if [[ -d ".github/assets/branding" ]]; then
         --certificate-sha256 "$FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256"
       git apply --whitespace=error-all "$MAR_PATCH"
     fi
+    if [[ "$PLATFORM" == "mac" ]]; then
+      python3 .github/workflows/scripts/runtime_macos_identity.py \
+        --source "$GITHUB_WORKSPACE" --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR"
+    fi
   elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
     BRANDING="browser/branding/floorp-daylight"
