@@ -5,12 +5,9 @@ name: Daily Runtime Build
 
 permissions:
   actions: read
-  contents: write
+  contents: read
 
 'on':
-  schedule:
-    - cron: "0 6 * * *"
-    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       debug:
@@ -44,7 +41,9 @@ run-name: >-
   ${{ inputs.validation_only && ' [Validation only]' || '' }}
 
 jobs:
+  # Release-only workflows stay dormant on the isolated beta train.
   resolve-build-context:
+    if: ${{ github.ref == 'refs/heads/nora-0.2.0' && github.ref_name == github.event.repository.default_branch }}
     uses: ./.github/workflows/resolve-build-context.yml
     with:
       requested_moz_build_date: >-
@@ -56,7 +55,6 @@ jobs:
       Windows x86_64${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' && ' [PGO]' || '' }}
     needs: resolve-build-context
     uses: ./.github/workflows/wrapper-build-windows.yml
-    secrets: inherit
     with:
       debug: ${{ github.event.schedule == '0 18 * * *' || github.event.inputs.debug == 'true' }}
       pgo: ${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' }}
@@ -68,7 +66,6 @@ jobs:
       Linux x86_64${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' && ' [PGO]' || '' }}
     needs: resolve-build-context
     uses: ./.github/workflows/wrapper-build-linux.yml
-    secrets: inherit
     with:
       debug: ${{ github.event.schedule == '0 18 * * *' || github.event.inputs.debug == 'true' }}
       pgo: ${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' }}
@@ -83,7 +80,6 @@ jobs:
     name: Linux aarch64
     needs: resolve-build-context
     uses: ./.github/workflows/wrapper-build-linux.yml
-    secrets: inherit
     with:
       debug: ${{ github.event.schedule == '0 18 * * *' || github.event.inputs.debug == 'true' }}
       pgo: false
@@ -96,7 +92,6 @@ jobs:
       Mac build${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' && ' [PGO]' || '' }}
     needs: resolve-build-context
     uses: ./.github/workflows/wrapper-mac-build.yml
-    secrets: inherit
     with:
       debug: ${{ github.event.schedule == '0 18 * * *' || github.event.inputs.debug == 'true' }}
       pgo: ${{ github.event.schedule != '0 18 * * *' && github.event.inputs.pgo != 'false' }}
@@ -426,7 +421,8 @@ jobs:
       - verify-mac-x86_64
       - verify-mac-aarch64
     if: >-
-      ${{ vars.RUNTIME_FTP_DELIVERY_ENABLED == 'true' &&
+      ${{ github.ref == 'refs/heads/nora-0.2.0' &&
+          vars.RUNTIME_FTP_DELIVERY_ENABLED == 'true' &&
           (github.event.schedule == '0 18 * * *' ||
            github.event.inputs.debug == 'true') &&
           inputs.validation_only != true }}
@@ -492,7 +488,8 @@ jobs:
       - verify-mac-x86_64
       - verify-mac-aarch64
     if: >-
-      ${{ inputs.validation_only != true &&
+      ${{ github.ref == 'refs/heads/nora-0.2.0' &&
+          inputs.validation_only != true &&
           github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
           (github.event.schedule == '0 18 * * *' ||
            (inputs.debug == true && inputs.pgo == false)) }}
@@ -545,7 +542,8 @@ jobs:
       - aggregate-runtime-manifest-v2
       # - android
     if: >-
-      ${{ github.event.schedule != '0 18 * * *' &&
+      ${{ github.ref == 'refs/heads/nora-0.2.0' &&
+          github.event.schedule != '0 18 * * *' &&
           github.event.inputs.debug != 'true' &&
           inputs.validation_only != true }}
     runs-on: ubuntu-latest

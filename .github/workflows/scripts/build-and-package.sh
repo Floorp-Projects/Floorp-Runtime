@@ -163,6 +163,14 @@ if [[ "$PLATFORM" == "windows" ]]; then
     printf '  %s\n' "${PACKAGE_MATCHES[@]}" >&2
     exit 1
   fi
+  if [[ -n "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ]]; then
+    installer="${PACKAGE_MATCHES[0]%.zip}.installer.exe"
+    if [[ ! -f "$installer" || -L "$installer" || ! -s "$installer" ]]; then
+      echo "Expected the matching Windows validation installer: $installer" >&2
+      exit 1
+    fi
+    mv -- "$installer" "$BUNDLE_DIR/floorp-windows-x86_64-validation-installer.exe"
+  fi
   mv -- "${PACKAGE_MATCHES[0]}" "$PACKAGE_DEST"
 elif [[ "$PLATFORM" == "linux" ]]; then
   PACKAGE_MATCHES=("${OBJDIR}"/dist/floorp-*.tar.xz)

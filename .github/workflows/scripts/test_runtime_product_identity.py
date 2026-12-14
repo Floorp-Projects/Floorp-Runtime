@@ -1,19 +1,31 @@
 # SPDX-License-Identifier: MPL-2.0
 
 import hashlib
+import io
+import json
 import re
 import stat
+import subprocess
+import sys
 import unittest
 import warnings
 import zipfile
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from runtime_product_identity import configure_validation_product
 from verify_runtime_product import (
     LINUX_PACKAGE_NAME,
+    PROFILE_NAME,
     extract_linux_runtime_zip,
+    observe_linux_profile,
     verify_native_product,
+)
+from verify_runtime_product import (
+    main as verify_runtime_product,
 )
 
 
@@ -31,6 +43,9 @@ class ProductIdentityTests(unittest.TestCase):
                 (self.source_branding / name / "configure.sh").read_bytes()
             )
             (folder / "brand.ftl").write_text("-brand-short-name = Floorp\n")
+            (folder / "branding.nsi").write_bytes(
+                (self.source_branding / name / "branding.nsi").read_bytes()
+            )
         self.mozconfig = self.root / "mozconfig"
         self.original = "ac_add_options --enable-update-channel=release\nac_add_options --enable-optimize\n"
         self.mozconfig.write_text(self.original)
@@ -71,6 +86,11 @@ class ProductIdentityTests(unittest.TestCase):
                     )
                     self.assertIn(f'MOZ_APP_REMOTINGNAME="{remoting}"\n', brand)
                     self.assertIn(f'MOZ_MACBUNDLE_ID="{mac_id}"\n', brand)
+                    self.assertIn('MOZ_APP_NAME="floorp"\n', brand)
+                    self.assertNotIn(
+                        "FLOORP_EXPERIMENTAL_WIN_INSTALLER",
+                        selected.joinpath("branding.nsi").read_text(),
+                    )
                     assignments = re.findall(r"^(MOZ_\w+)=", brand, re.MULTILINE)
                     self.assertEqual(len(assignments), len(set(assignments)))
         self.assertEqual(
@@ -90,6 +110,71 @@ class ProductIdentityTests(unittest.TestCase):
                     self.mozconfig, self.branding_root, flavor, ref
                 )
         self.assertEqual(self.mozconfig.read_text(), self.original)
+
+    def test_windows_installer_config_keeps_stable_identity_and_names_snapshots(self):
+        windows_config = self.source_branding.parents[1] / (
+            "workflows/mozconfigs/windows-x86_64.mozconfig"
+        )
+        original = windows_config.read_bytes()
+        stable_branding = self.branding_root / "floorp-official" / "branding.nsi"
+        saved_stable_branding = stable_branding.read_bytes()
+        self.mozconfig.write_bytes(original)
+        stable = configure_validation_product(
+            self.mozconfig,
+            self.branding_root,
+            "stable",
+            "refs/heads/release",
+            platform="windows",
+        )
+        self.assertIn("--with-app-name=floorp\n", self.mozconfig.read_text())
+        self.assertEqual(
+            stable.joinpath("branding.nsi").read_bytes(), saved_stable_branding
+        )
+
+        for flavor, train in (("daylight", "beta"), ("starlight", "release")):
+            with self.subTest(flavor=flavor):
+                self.mozconfig.write_bytes(original)
+                selected = configure_validation_product(
+                    self.mozconfig,
+                    self.branding_root,
+                    flavor,
+                    f"refs/heads/{train}",
+                    platform="windows",
+                )
+                config = self.mozconfig.read_text()
+                self.assertEqual(config.count("--with-app-name="), 1)
+                self.assertIn(f"--with-app-name=floorp-{flavor}\n", config)
+                self.assertIn("--with-app-basename=Floorp\n", config)
+                self.assertIn("--disable-maintenance-service\n", config)
+                self.assertIn("--disable-desktop-launcher\n", config)
+                self.assertIn(
+                    f'\nMOZ_APP_NAME="floorp-{flavor}"\n',
+                    selected.joinpath("configure.sh").read_text(),
+                )
+
+                branding = selected.joinpath("branding.nsi").read_text()
+                settings = re.findall(
+                    r'^!define (\w+)\s+"([^"\n]*)"$', branding, re.MULTILINE
+                )
+                for key in ("BrandFullName", "BrandFullNameInternal"):
+                    self.assertEqual(
+                        [value for name, value in settings if name == key],
+                        [f"Ablaze Floorp {flavor.title()}"],
+                    )
+                self.assertEqual(
+                    [value for name, value in settings if name == "Channel"], [flavor]
+                )
+                for key in (
+                    "URLStubDownloadX86",
+                    "URLStubDownloadAMD64",
+                    "URLStubDownloadAArch64",
+                    "URLManualDownload",
+                ):
+                    self.assertEqual(
+                        [value for name, value in settings if name == key], [""]
+                    )
+                self.assertIn("!define FLOORP_EXPERIMENTAL_WIN_INSTALLER\n", branding)
+        self.assertEqual(stable_branding.read_bytes(), saved_stable_branding)
 
     def test_probe_uses_compiled_channel_and_ini_identity(self):
         ini = """[App]
@@ -111,6 +196,57 @@ RemotingName=floorp-starlight
                 ValueError
             ):
                 verify_native_product(invalid, wrong_ini, "starlight", "20261208175451")
+
+    @patch("verify_runtime_product.subprocess.run")
+    def test_profile_probe_observes_a_scoped_linux_config_and_cache(self, run):
+        for flavor, namespace in (
+            ("stable", "floorp"),
+            ("daylight", "floorp-daylight"),
+            ("starlight", "floorp-starlight"),
+        ):
+
+            def create_profile(argv, *, env, **kwargs):
+                self.assertEqual(argv[-2:], ["-CreateProfile", PROFILE_NAME])
+                self.assertEqual(env["HOME"], str(directory / "home"))
+                self.assertNotIn("MOZ_APP_DATA", env)
+                self.assertNotIn("MOZ_LOCAL_APP_DATA", env)
+                self.assertNotIn("XUL_APP_FILE", env)
+                self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
+                if flavor != "stable":
+                    self.assertTrue((Path(env["HOME"]) / ".floorp").is_dir())
+                leaf = f"aaaabbbb.{PROFILE_NAME}"
+                config = Path(env["XDG_CONFIG_HOME"]) / namespace
+                (config / leaf).mkdir(parents=True)
+                (Path(env["XDG_CACHE_HOME"]) / namespace / leaf).mkdir(parents=True)
+                (config / "profiles.ini").write_text(
+                    f"[Profile0]\nName={PROFILE_NAME}\nIsRelative=1\nPath={leaf}\n",
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(argv, 0, "", "")
+
+            with self.subTest(flavor=flavor):
+                directory = self.root / flavor
+                directory.mkdir()
+                run.side_effect = create_profile
+                self.assertEqual(
+                    observe_linux_profile(self.root / "floorp", flavor, directory),
+                    {"config_subdir": namespace, "cache_subdir": namespace},
+                )
+
+    @patch("verify_runtime_product.subprocess.run")
+    def test_profile_probe_rejects_snapshot_using_legacy_directory(self, run):
+        def create_legacy_profile(argv, *, env, **kwargs):
+            legacy = Path(env["HOME"]) / ".floorp-starlight"
+            legacy.mkdir()
+            (legacy / "profiles.ini").write_text(
+                f"[Profile0]\nName={PROFILE_NAME}\nIsRelative=1\nPath=aaaabbbb.{PROFILE_NAME}\n",
+                encoding="utf-8",
+            )
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        run.side_effect = create_legacy_profile
+        with self.assertRaisesRegex(ValueError, "expected XDG config root"):
+            observe_linux_profile(self.root / "floorp", "starlight", self.root)
 
     def write_runtime_zip(self, entries):
         path = self.root / "runtime.zip"
@@ -180,6 +316,154 @@ RemotingName=floorp-starlight
         with self.assertRaisesRegex(ValueError, "ZIP digest"):
             extract_linux_runtime_zip(archive, self.root, "sha256:" + "0" * 64)
         self.assertFalse((self.root / LINUX_PACKAGE_NAME).exists())
+
+    def test_profile_diagnostics_keep_the_manifest_observation_shape(self):
+        build_id = "20261208175451"
+        digest = "sha256:" + "a" * 64
+        binary = self.root / "floorp"
+        binary.touch()
+        binary.with_name("application.ini").write_text(
+            f"[App]\nBuildID={build_id}\nName=Floorp\nVendor=Ablaze\n"
+            "Profile=Floorp-Starlight\nRemotingName=floorp-starlight\n",
+            encoding="utf-8",
+        )
+        output = self.root / "observation.json"
+        mock_answers = [
+            subprocess.CompletedProcess(
+                (), 0, f"Ablaze Floorp 162.0 {build_id} {build_id}\n", ""
+            ),
+            subprocess.CompletedProcess(
+                (), 0, 'FLOORP_NATIVE_CHANNEL ["starlight","starlight"]\n', ""
+            ),
+        ]
+        profile = {
+            "config_subdir": "floorp-starlight",
+            "cache_subdir": "floorp-starlight",
+        }
+        command = [
+            "verify_runtime_product.py",
+            "--binary",
+            str(binary),
+            "--flavor",
+            "starlight",
+            "--expected-build-id",
+            build_id,
+            "--artifact-id",
+            "123",
+            "--artifact-digest",
+            digest,
+            "--output",
+            str(output),
+        ]
+        stdout = io.StringIO()
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(sys, "argv", command))
+            stack.enter_context(
+                patch(
+                    "verify_runtime_product.os.uname",
+                    return_value=SimpleNamespace(sysname="Linux", machine="x86_64"),
+                    create=True,
+                )
+            )
+            stack.enter_context(
+                patch("verify_runtime_product.subprocess.run", side_effect=mock_answers)
+            )
+            stack.enter_context(
+                patch(
+                    "verify_runtime_product.observe_linux_profile", return_value=profile
+                )
+            )
+            stack.enter_context(redirect_stdout(stdout))
+            verify_runtime_product()
+        self.assertEqual(
+            json.loads(output.read_text(encoding="utf-8")),
+            {
+                "platform": "Linux",
+                "arch": "x86_64",
+                "artifact_id": 123,
+                "artifact_digest": digest,
+                "observed_build_id": build_id,
+                "observed_update_channel": "starlight",
+            },
+        )
+        self.assertEqual(
+            json.loads(stdout.getvalue())["observed_linux_profile"], profile
+        )
+
+    def test_failed_native_probe_reports_bounded_loader_stderr(self):
+        build_id = "20261208175451"
+        binary = self.root / "floorp"
+        binary.touch()
+        output = self.root / "observation.json"
+        command = [
+            "verify_runtime_product.py",
+            "--binary",
+            str(binary),
+            "--flavor",
+            "starlight",
+            "--expected-build-id",
+            build_id,
+            "--artifact-id",
+            "123",
+            "--artifact-digest",
+            "sha256:" + "a" * 64,
+            "--output",
+            str(output),
+        ]
+        probe_output = {
+            "--full-version": f"Ablaze Floorp 162.0 {build_id} {build_id}\n",
+            "--xpcshell": 'FLOORP_NATIVE_CHANNEL ["starlight","starlight"]\n',
+        }
+        loader_error = "error while loading shared libraries: libfixture-gtk.so"
+        for failed_probe in ("--full-version", "--xpcshell", "-CreateProfile"):
+            with self.subTest(probe=failed_probe), ExitStack() as stack:
+                calls = []
+
+                def run_probe(argv, **kwargs):
+                    probe = argv[1]
+                    calls.append(probe)
+                    if probe == failed_probe:
+                        raise subprocess.CalledProcessError(
+                            127,
+                            argv,
+                            output="native stdout is not a diagnostic",
+                            stderr=loader_error
+                            + "\nloader detail\x1b"
+                            + "\x1b" * 8192
+                            + "tail beyond diagnostic limit",
+                        )
+                    return subprocess.CompletedProcess(argv, 0, probe_output[probe], "")
+
+                stderr = io.StringIO()
+                stack.enter_context(patch.object(sys, "argv", command))
+                stack.enter_context(
+                    patch(
+                        "verify_runtime_product.os.uname",
+                        return_value=SimpleNamespace(sysname="Linux", machine="x86_64"),
+                        create=True,
+                    )
+                )
+                stack.enter_context(
+                    patch(
+                        "verify_runtime_product.subprocess.run", side_effect=run_probe
+                    )
+                )
+                stack.enter_context(redirect_stderr(stderr))
+                with self.assertRaises(SystemExit) as result:
+                    verify_runtime_product()
+                self.assertEqual(result.exception.code, 2)
+                self.assertEqual(calls[-1], failed_probe)
+                diagnostic = stderr.getvalue().split("error: ", 1)[1]
+                self.assertIn(loader_error, diagnostic)
+                self.assertIn(failed_probe, diagnostic)
+                self.assertIn("127", diagnostic)
+                self.assertIn(r"\nloader detail\x1b", diagnostic)
+                self.assertEqual(diagnostic.count("\n"), 1)
+                self.assertIn("truncated", diagnostic)
+                self.assertNotIn("tail beyond diagnostic limit", diagnostic)
+                self.assertNotIn("native stdout is not a diagnostic", diagnostic)
+                self.assertLess(len(diagnostic), 2048)
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
