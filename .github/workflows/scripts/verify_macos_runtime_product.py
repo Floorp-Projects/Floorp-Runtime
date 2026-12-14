@@ -5,6 +5,8 @@ import json
 import os
 import platform
 import subprocess
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -12,6 +14,29 @@ from runtime_channel_manifest import FLAVOR_TRAINS, match, positive_id
 from runtime_macos_identity import verify_macos_bundle
 from verify_full_version import verify_full_version
 from verify_runtime_product import PROBE, verify_native_product
+
+
+@contextmanager
+def product_sandbox():
+    temporary = TemporaryDirectory(prefix="floorp-macos-product-")
+    sandbox = Path(temporary.name)
+    try:
+        yield sandbox
+    finally:
+        try:
+            temporary.cleanup()
+        except PermissionError as error:
+            # macOS may protect Downloads inside the disposable runner's HOME.
+            # Never suppress errors from the product checks or DMG detach.
+            if (
+                os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+                or error.filename != str(sandbox / "home" / "Downloads")
+            ):
+                raise
+            print(
+                "::warning::Temporary HOME/Downloads cleanup denied on hosted macOS",
+                file=sys.stderr,
+            )
 
 
 def main():
@@ -32,8 +57,7 @@ def main():
             raise ValueError(f"expected a native macOS {expected} verifier")
         artifact_id = positive_id(args.artifact_id, "artifact ID")
         digest = match(args.artifact_digest, r"sha256:[0-9a-f]{64}", "artifact digest")
-        with TemporaryDirectory(prefix="floorp-macos-product-") as directory:
-            sandbox = Path(directory)
+        with product_sandbox() as sandbox:
             mount = sandbox / "mount"
             mount.mkdir()
             subprocess.run(
