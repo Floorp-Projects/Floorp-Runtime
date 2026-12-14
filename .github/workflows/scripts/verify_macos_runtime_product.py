@@ -77,54 +77,66 @@ def main():
                 apps = list(mount.glob("*.app"))
                 if len(apps) != 1:
                     raise ValueError("expected one product app on the disk image")
-                app = apps[0]
-                bundle_id, helper_ids, helpers = verify_macos_bundle(app, args.flavor)
-                binary = app / "Contents/MacOS/floorp"
-                for path in [binary, *helpers]:
-                    slices = subprocess.check_output(
-                        ["/usr/bin/lipo", "-archs", path], text=True
-                    ).split()
-                    if set(slices) != {"arm64", "x86_64"}:
-                        raise ValueError(
-                            f"macOS runtime binary is not universal: {path.name}"
-                        )
-
-                env = os.environ.copy()
-                for name in ("XUL_APP_FILE", "GH_TOKEN", "GITHUB_TOKEN"):
-                    env.pop(name, None)
-                home = sandbox / "home"
-                home.mkdir()
-                env.update(
-                    HOME=str(home),
-                    CFFIXED_USER_HOME=str(home),
-                    MOZ_HEADLESS="1",
-                    MOZ_DISABLE_NONLOCAL_CONNECTIONS="1",
+                source = apps[0]
+                if not source.is_dir() or source.is_symlink():
+                    raise ValueError("expected a regular app directory on the disk image")
+                app = sandbox / source.name
+                subprocess.run(
+                    ["/usr/bin/ditto", source, app], check=True, timeout=180
                 )
-                version = subprocess.check_output(
-                    [binary, "--full-version"],
-                    cwd=sandbox,
-                    env=env,
-                    text=True,
-                    timeout=30,
-                )
-                full_version = verify_full_version(version, args.expected_build_id)
-                observation = subprocess.check_output(
-                    [binary, "--xpcshell", "-e", PROBE],
-                    cwd=sandbox,
-                    env=env,
-                    text=True,
-                    timeout=30,
-                )
-                app_ini = (app / "Contents/Resources/application.ini").read_text(
-                    encoding="utf-8"
-                )
-                channel = verify_native_product(
-                    observation, app_ini, args.flavor, full_version.application_build_id
+                subprocess.run(
+                    ["/usr/bin/diff", "-qr", source, app], check=True, timeout=180
                 )
             finally:
                 subprocess.run(
                     ["/usr/bin/hdiutil", "detach", str(mount)], check=True, timeout=90
                 )
+
+            bundle_id, helper_ids, helpers = verify_macos_bundle(app, args.flavor)
+            binary = app / "Contents/MacOS/floorp"
+            for path in [binary, *helpers]:
+                slices = subprocess.check_output(
+                    ["/usr/bin/lipo", "-archs", path], text=True
+                ).split()
+                if set(slices) != {"arm64", "x86_64"}:
+                    raise ValueError(
+                        f"macOS runtime binary is not universal: {path.name}"
+                    )
+
+            env = os.environ.copy()
+            for name in ("XUL_APP_FILE", "GH_TOKEN", "GITHUB_TOKEN"):
+                env.pop(name, None)
+            home = sandbox / "home"
+            home.mkdir()
+            env.update(
+                HOME=str(home),
+                CFFIXED_USER_HOME=str(home),
+                MOZ_HEADLESS="1",
+                MOZ_DISABLE_NONLOCAL_CONNECTIONS="1",
+            )
+            print("Checking staged --full-version", flush=True)
+            version = subprocess.check_output(
+                [binary, "--full-version"],
+                cwd=sandbox,
+                env=env,
+                text=True,
+                timeout=120,
+            )
+            full_version = verify_full_version(version, args.expected_build_id)
+            print("Checking staged --xpcshell", flush=True)
+            observation = subprocess.check_output(
+                [binary, "--xpcshell", "-e", PROBE],
+                cwd=sandbox,
+                env=env,
+                text=True,
+                timeout=120,
+            )
+            app_ini = (app / "Contents/Resources/application.ini").read_text(
+                encoding="utf-8"
+            )
+            channel = verify_native_product(
+                observation, app_ini, args.flavor, full_version.application_build_id
+            )
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(
                 {
