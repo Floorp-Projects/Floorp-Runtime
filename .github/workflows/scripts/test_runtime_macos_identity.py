@@ -24,13 +24,15 @@ class MacIdentityTests(unittest.TestCase):
             target = self.source / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(
-                subprocess.check_output([
-                    "git",
-                    "-C",
-                    str(SOURCE),
-                    "show",
-                    f"HEAD:{path}",
-                ])
+                subprocess.check_output(
+                    [
+                        "git",
+                        "-C",
+                        str(SOURCE),
+                        "show",
+                        f"HEAD:{path}",
+                    ]
+                )
             )
 
     def test_app_helpers_use_distinct_binary_ids_and_launchd_names(self):
@@ -47,7 +49,13 @@ class MacIdentityTests(unittest.TestCase):
                 self.assertEqual(ids, {"updater": updater, "dmgInstallHelper": dmg})
                 ns = "toolkit/mozapps/update/updater"
                 with (root / ns / "Launchd.plist").open("rb") as stream:
-                    self.assertEqual(plistlib.load(stream)["Label"], updater)
+                    launchd = plistlib.load(stream)
+                    self.assertEqual(launchd["Label"], updater)
+                    self.assertEqual(launchd["MachServices"], {updater: True})
+                self.assertIn(
+                    f'#define kUpdaterHelperMachServiceName @"{updater}"',
+                    (root / ns / "UpdaterHelperProtocol.h").read_text(),
+                )
                 with (root / "toolkit/mozapps/dmgInstallHelper/Launchd.plist").open(
                     "rb"
                 ) as stream:
@@ -61,13 +69,29 @@ class MacIdentityTests(unittest.TestCase):
                     self.assertEqual(plist["CFBundleIdentifier"], updater)
                     self.assertEqual(plist["CFBundleExecutable"], updater)
                 self.assertIn(
-                    updater + ".server",
+                    f'InstallPrivilegedHelperWithId("{updater}",',
                     (root / "toolkit/xre/MacLaunchHelper.mm").read_text(),
                 )
                 for path in HELPER_SOURCES:
                     value = (root / path).read_bytes()
                     self.assertNotIn(b"org.mozilla.updater", value, path)
                     self.assertNotIn(b"org.mozilla.dmgInstallHelper", value, path)
+
+    def test_staging_mar_patch_applies_to_the_upstream_helper(self):
+        patch = SOURCE / ".github/patches/staging-mar-trust.patch"
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(SOURCE),
+                "apply",
+                "--check",
+                "--cached",
+                "--whitespace=error-all",
+                str(patch),
+            ],
+            check=True,
+        )
 
     def test_stable_remains_unchanged(self):
         before = {path: (self.source / path).read_bytes() for path in HELPER_SOURCES}
@@ -111,10 +135,12 @@ class MacIdentityTests(unittest.TestCase):
         }
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         (updater / "Info.plist").write_bytes(
-            plistlib.dumps({
-                "CFBundleIdentifier": updater_id,
-                "CFBundleExecutable": updater_id,
-            })
+            plistlib.dumps(
+                {
+                    "CFBundleIdentifier": updater_id,
+                    "CFBundleExecutable": updater_id,
+                }
+            )
         )
         for binary in [
             helpers / updater_id,

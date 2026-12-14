@@ -25,7 +25,7 @@ HELPER_SOURCES = {
     "toolkit/mozapps/update/tests/data/xpcshellUtilsAUS.js": UPDATER,
     "toolkit/mozapps/update/tests/gtest/ElevationTypeTests.cpp": UPDATER,
     "toolkit/mozapps/update/updater/Launchd.plist": UPDATER,
-    "toolkit/mozapps/update/updater/launchchild_osx.mm": UPDATER,
+    "toolkit/mozapps/update/updater/UpdaterHelperProtocol.h": UPDATER,
     "toolkit/mozapps/update/updater/macbuild/Contents/Info.plist.in": UPDATER,
     "toolkit/mozapps/update/updater/moz.build": UPDATER,
     "toolkit/mozapps/update/updater/updater-xpcshell/moz.build": UPDATER,

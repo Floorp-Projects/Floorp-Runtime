@@ -7,7 +7,7 @@ name: QA3 Hosted Debug to Cold Consumer
   push:
     branches: [codex/qa3-actions-native-proof-qa337-17]
   pull_request:
-    branches: [nora-0.2.0]
+    branches: [nora-beta, codex/daylight-qualification]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:

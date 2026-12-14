@@ -47,24 +47,21 @@ index 6351d36cf29..ce9bf1946c2 100644
  # supported (currently Windows and macOS).
  # ==============================================================
 diff --git a/toolkit/mozapps/update/updater/launchchild_osx.mm b/toolkit/mozapps/update/updater/launchchild_osx.mm
-index 02f013c9b0c..b74c9afb8d5 100644
+index ec750176b0b..4477fa6c94d 100644
 --- a/toolkit/mozapps/update/updater/launchchild_osx.mm
 +++ b/toolkit/mozapps/update/updater/launchchild_osx.mm
-@@ -342,9 +342,11 @@ bool ObtainUpdaterArguments(int* aArgc, char*** aArgv,
-     NSString* channelID =
-         [updateServer performSelector:@selector(getMARChannelID)];
-     const char* channelIDStr = [channelID UTF8String];
--    aMARStrings->MARChannelID =
--        std::make_unique<char[]>(strlen(channelIDStr) + 1);
--    strcpy(aMARStrings->MARChannelID.get(), channelIDStr);
-+    if (channelIDStr) {
-+      aMARStrings->MARChannelID =
-+          std::make_unique<char[]>(strlen(channelIDStr) + 1);
-+      strcpy(aMARStrings->MARChannelID.get(), channelIDStr);
-+    }
-   } @catch (NSException* e) {
-     // Let's try our best and clean up.
-     CleanupElevatedMacUpdate(true);
+@@ -493,7 +493,10 @@
+   @synchronized(gConnectionLock) {
+     channelID = gPendingMARChannelID;
+   }
+-  const char* channelIDStr = channelID ? channelID.UTF8String : "";
++  const char* channelIDStr = channelID.UTF8String;
++  if (!channelIDStr) {
++    channelIDStr = "";
++  }
+   aMARStrings->MARChannelID =
+       std::make_unique<char[]>(strlen(channelIDStr) + 1);
+   strcpy(aMARStrings->MARChannelID.get(), channelIDStr);
 diff --git a/toolkit/mozapps/update/updater/macos-frameworks/UpdateSettingsUtil.mm b/toolkit/mozapps/update/updater/macos-frameworks/UpdateSettingsUtil.mm
 index 6f1b4fb9673..6b4e6012d79 100644
 --- a/toolkit/mozapps/update/updater/macos-frameworks/UpdateSettingsUtil.mm
