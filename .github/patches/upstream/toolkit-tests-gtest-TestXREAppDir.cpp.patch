@@ -1,5 +1,4 @@
 diff --git a/toolkit/tests/gtest/TestXREAppDir.cpp b/toolkit/tests/gtest/TestXREAppDir.cpp
-index a5fe0d7e009..8ca5a7aa467 100644
 --- a/toolkit/tests/gtest/TestXREAppDir.cpp
 +++ b/toolkit/tests/gtest/TestXREAppDir.cpp
 @@ -17,6 +17,7 @@
@@ -69,7 +68,7 @@ index a5fe0d7e009..8ca5a7aa467 100644
    const XREAppData* mOriginalAppData = nullptr;
    nsCOMPtr<nsIFile> mDataDirProfileLocal;
    nsCOMPtr<nsIFile> mDataDirProfile;
-@@ -2561,3 +2572,263 @@ TEST_F(CacheXREAppDir_Env, GetUserProfilesLocalDir) {
+@@ -2561,3 +2572,278 @@ TEST_F(CacheXREAppDir_Env, GetUserProfilesLocalDir) {
            ,
        GetUserProfilesLocalDir());
  }
@@ -291,7 +290,17 @@ index a5fe0d7e009..8ca5a7aa467 100644
 +  EXPECT_FALSE(PathExists(HomePath("Floorp-Starlight")));
 +}
 +
++TEST_F(FloorpXREAppDir, RemotingOverrideKeepsSnapshotRoots) {
++  mFakeAppData.profile = "Floorp-Starlight";
++  SetEnv("MOZ_APP_REMOTINGNAME", "floorp-daylight");
++  mFakeAppData.remotingName = "floorp-daylight";
++  SetEnv("MOZ_LEGACY_HOME", "0");
++  ExpectDataRoots(HomePath(".config/floorp-starlight"),
++                  HomePath(".cache/floorp-starlight"));
++}
++
 +TEST_F(FloorpXREAppDir, MismatchedSnapshotRetainsGenericNamedProfile) {
++  UnsetEnv("MOZ_APP_REMOTINGNAME");
 +  mFakeAppData.profile = "Floorp-Starlight";
 +  mFakeAppData.remotingName = "floorp-daylight";
 +  SetEnv("MOZ_LEGACY_HOME", "0");
@@ -302,6 +311,7 @@ index a5fe0d7e009..8ca5a7aa467 100644
 +}
 +
 +TEST_F(FloorpXREAppDir, DBusNamesFollowOfficialProductAndHonorOverride) {
++  UnsetEnv("MOZ_APP_REMOTINGNAME");
 +  const char* previous = getenv("MOZ_DBUS_APP_NAME");
 +  nsAutoCString original(previous ? previous : "");
 +  auto restore = MakeScopeExit([&] {
@@ -326,6 +336,10 @@ index a5fe0d7e009..8ca5a7aa467 100644
 +  EXPECT_EQ("floorp"_ns, name);
 +
 +  mFakeAppData.remotingName = "floorp-starlight";
++  mFakeAppData.GetDBusAppName(name);
++  EXPECT_EQ("floorp_starlight"_ns, name);
++  SetEnv("MOZ_APP_REMOTINGNAME", "custom-remote");
++  mFakeAppData.remotingName = "custom-remote";
 +  mFakeAppData.GetDBusAppName(name);
 +  EXPECT_EQ("floorp_starlight"_ns, name);
 +  ASSERT_EQ(0, setenv("MOZ_DBUS_APP_NAME", "user_override", 1));

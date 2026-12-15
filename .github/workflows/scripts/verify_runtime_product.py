@@ -23,6 +23,7 @@ PRODUCER_METADATA = frozenset((
     "runtime-source-provenance.json",
 ))
 MAX_LINUX_PACKAGE_BYTES = 2 * 1024**3
+NATIVE_STDERR_LIMIT = 1024
 PROBE = """const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 print("FLOORP_NATIVE_CHANNEL " + JSON.stringify([
   AppConstants.MOZ_UPDATE_CHANNEL,
@@ -304,6 +305,17 @@ def main():
                 indent=2,
             )
         )
+    except subprocess.CalledProcessError as error:
+        diagnostic = str(error)
+        if error.stderr:
+            excerpt = ascii(error.stderr[:NATIVE_STDERR_LIMIT])
+            diagnostic += f" stderr: {excerpt[:NATIVE_STDERR_LIMIT]}"
+            if (
+                len(error.stderr) > NATIVE_STDERR_LIMIT
+                or len(excerpt) > NATIVE_STDERR_LIMIT
+            ):
+                diagnostic += " (truncated)"
+        parser.error(diagnostic)
     except (
         OSError,
         ValueError,
