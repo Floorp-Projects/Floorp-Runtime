@@ -47,6 +47,11 @@ name: Common Build Workflow
         type: boolean
         required: false
         default: false
+      validation_flavor:
+        description: Product identity for an isolated Runtime validation build
+        type: string
+        required: false
+        default: ''
       pgo:
         description: 'Enable Profile-Guided Optimization'
         type: boolean
@@ -214,6 +219,17 @@ jobs:
         with:
           name: ${{ inputs.pgo_artifact_name }}
           path: ~/artifacts
+
+      - name: Select isolated Runtime product identity
+        if: inputs.validation_flavor != ''
+        env:
+          VALIDATION_FLAVOR: ${{ inputs.validation_flavor }}
+        run: |
+          case "$VALIDATION_FLAVOR" in
+            stable|daylight|starlight) ;;
+            *) echo 'Unsupported Runtime validation flavor' >&2; exit 1 ;;
+          esac
+          printf 'FLOORP_RUNTIME_VALIDATION_FLAVOR=%s\n' "$VALIDATION_FLAVOR" >> "$GITHUB_ENV"
 
       - name: Setup floorp configuration
         run: |
