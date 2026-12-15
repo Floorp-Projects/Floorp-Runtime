@@ -67,12 +67,12 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: Floorp-Projects/Floorp/.github/workflows/package.yml@3b8bf97875d48e6709bc8dc40fc28c6c7ccc079e
+    uses: Floorp-Projects/Floorp/.github/workflows/package.yml@75613230427aac4c6c474c4877780596c5ac3b24
     with:
       platform: Linux-x64
       provenance_mode: experimental-v2-validation
       experimental_candidate_pin: ${{ inputs.floorp_preview_pin }}
-      floorp_head_sha: 3b8bf97875d48e6709bc8dc40fc28c6c7ccc079e
+      floorp_head_sha: 75613230427aac4c6c474c4877780596c5ac3b24
       skip_signing: true
 
   resolve-build-context:
