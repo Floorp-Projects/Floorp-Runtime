@@ -132,7 +132,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  
  const lazy = {};
  
-@@ -1948,19 +1974,74 @@
+@@ -1948,19 +1974,75 @@
    AUSTLMY.pingStateCode(suffix, stateCode);
  }
  
@@ -153,7 +153,8 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
 +  );
 +  if (FLOORP_UPDATE_PRODUCT != "stable") {
 +    return (
-+      geckoComparison >= 0 && (floorpComparison === 1 || floorpComparison === 0)
++      floorpComparison === 1 ||
++      (floorpComparison === 0 && geckoComparison >= 0)
 +    );
 +  }
 +  if (geckoComparison != 0) {
@@ -214,7 +215,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  }
  
  /**
-@@ -1971,27 +2052,28 @@
+@@ -1971,27 +2053,28 @@
    return updateIsAtLeastAsOldAs(
      update,
      Services.appinfo.version,
@@ -253,7 +254,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
    );
  }
  
-@@ -2339,6 +2421,19 @@
+@@ -2339,6 +2422,19 @@
      "type",
      "unsupported",
      "platformVersion",
@@ -273,7 +274,21 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
    ];
  
    /**
-@@ -2364,6 +2459,20 @@
+@@ -2346,10 +2442,12 @@
+    *
+    * @param   update
+    *          An <update> element to initialize this object with
++   * @param   fromHistory
++   *          True only for archived records, never pending or remote offers.
+    * @throws if the update contains no patches
+    * @class
+    */
+-  constructor(update) {
++  constructor(update, fromHistory = false) {
+     this._patches = [];
+     this._properties = {};
+     this.isCompleteUpdate = false;
+@@ -2364,6 +2462,22 @@
      // further initialization
      if (!update) {
        return;
@@ -282,10 +297,12 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
 +    const machineVersion = parseFloorpMachineVersion(
 +      update.getAttribute("appVersion2")
 +    );
++    const snapshot = FLOORP_UPDATE_PRODUCT != "stable";
 +    if (
-+      update.hasAttribute("appVersion2")
++      !(snapshot && fromHistory) &&
++      (update.hasAttribute("appVersion2")
 +        ? machineVersion?.channel !== FLOORP_UPDATE_PRODUCT
-+        : FLOORP_UPDATE_PRODUCT != "stable"
++        : snapshot && update.getAttribute("unsupported") != "true")
 +    ) {
 +      throw Components.Exception(
 +        "Invalid Floorp update version",
@@ -294,7 +311,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
      }
  
      for (let i = 0; i < update.childNodes.length; ++i) {
-@@ -2437,6 +2546,19 @@
+@@ -2437,6 +2551,19 @@
            case "statusText":
            case "type":
            case "platformVersion":
@@ -314,7 +331,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
              this[attr.name] = attr.value;
              break;
            default:
-@@ -2581,6 +2703,23 @@
+@@ -2581,6 +2708,23 @@
      if (this.elevationFailure) {
        update.setAttribute("elevationFailure", this.elevationFailure);
      }
@@ -338,7 +355,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  
      for (let [name, value] of Object.entries(this._properties)) {
        if (value.present && !this._attrNames.includes(name)) {
-@@ -3069,19 +3208,11 @@
+@@ -3069,19 +3213,11 @@
      ) {
        let tooOldUpdate;
        if (
@@ -360,15 +377,15 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
        ) {
          tooOldUpdate = lazy.UM.internal.downloadingUpdate;
        }
-@@ -3804,7 +3935,6 @@
+@@ -3804,7 +3940,6 @@
      // Choose the newest of the available minor and major updates.
      var majorUpdate = null;
      var minorUpdate = null;
 -    var vc = Services.vc;
      let lastCheckCode = AUSTLMY.CHK_NO_COMPAT_UPDATE_FOUND;
-
+ 
      for (const update of updates) {
-@@ -3845,7 +3975,7 @@
+@@ -3845,7 +3980,7 @@
              majorUpdate = update;
            } else if (
              !update.unsupported &&
@@ -377,7 +394,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
            ) {
              majorUpdate = update;
            }
-@@ -3855,7 +3985,7 @@
+@@ -3855,7 +3990,7 @@
              minorUpdate = update;
            } else if (
              !update.unsupported &&
@@ -386,7 +403,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
            ) {
              minorUpdate = update;
            }
-@@ -3871,16 +4001,35 @@
+@@ -3871,16 +4006,35 @@
      }
  
      let update = minorUpdate || majorUpdate;
@@ -424,7 +441,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
            );
            if (
              Services.prefs.prefHasUserValue(PREF_APP_UPDATE_CANCELATIONS_OSX)
-@@ -3914,7 +4063,13 @@
+@@ -3914,7 +4068,13 @@
                this._pingSuffix,
                AUSTLMY.CHK_ELEVATION_DISABLED_FOR_VERSION
              );
@@ -439,7 +456,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
              LOG(
                "UpdateService:selectUpdate - the user requires elevation to " +
                  "install this update, but elevation is disabled for this " +
-@@ -3926,6 +4081,16 @@
+@@ -3926,6 +4086,16 @@
                AUSTLMY.CHK_ELEVATION_OPTOUT_FOR_VERSION
              );
            } else {
@@ -456,6 +473,15 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
              LOG(
                "UpdateService:selectUpdate - the user requires elevation to " +
                  "install the update."
+@@ -4847,7 +5017,7 @@
+ 
+         let update;
+         try {
+-          update = new Update(updateElement);
++          update = new Update(updateElement, fileName == FILE_UPDATES_XML);
+         } catch (e) {
+           LOG("UpdateManager:_loadXMLFileIntoArray - invalid update");
+           continue;
 diff --git a/toolkit/mozapps/update/content/updateElevation.js b/toolkit/mozapps/update/content/updateElevation.js
 --- a/toolkit/mozapps/update/content/updateElevation.js
 +++ b/toolkit/mozapps/update/content/updateElevation.js

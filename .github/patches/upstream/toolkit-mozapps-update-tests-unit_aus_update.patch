@@ -98,7 +98,7 @@ diff --git a/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection
 new file mode 100644
 --- /dev/null
 +++ b/toolkit/mozapps/update/tests/unit_aus_update/floorpVersionSelection.js
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,285 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -109,7 +109,9 @@ new file mode 100644
 +    getRemotePatchString({ type: "partial" });
 +  gResponseBody = getRemoteUpdatesXMLString(
 +    candidates
-+      .map(candidate => getRemoteUpdateString(candidate, patches))
++      .map(candidate =>
++        getRemoteUpdateString(candidate, candidate.unsupported ? "" : patches)
++      )
 +      .join("")
 +  );
 +  const { updates } = await waitForUpdateCheck(true);
@@ -127,6 +129,19 @@ new file mode 100644
 +  await assertSelectedUpdate([respin], respin.name, "Same-Runtime respin");
 +
 +  const newGecko = { ...respin, name: "new Gecko", appVersion: "162.0b1" };
++  const newer = {
++    ...respin,
++    name: "newest eligible snapshot",
++    appVersion2: `${base}.458`,
++  };
++  for (const offers of [[newGecko, newer], [newer, newGecko]]) {
++    await assertSelectedUpdate(offers, newer.name, "Rank by snapshot first");
++  }
++  for (const offers of [[newGecko, respin], [respin, newGecko]]) {
++    await assertSelectedUpdate(offers, newGecko.name, "Break ties by Gecko");
++  }
++  const notice = { name: "unsupported system", unsupported: true };
++  await assertSelectedUpdate([notice], notice.name, "Keep unsupported notices");
 +  await assertSelectedUpdate([newGecko], newGecko.name, "Firefox beta version");
 +
 +  if (product === "daylight") {
@@ -215,6 +230,15 @@ new file mode 100644
 +
 +  try {
 +    if (experimental) {
++      const legacy = getLocalUpdateString(
++        { name: "legacy record", channel: "test_channel" },
++        getLocalPatchString({ selected: "true", state: STATE_SUCCEEDED })
++      );
++      writeUpdatesToXMLFile(getLocalUpdatesXMLString(legacy), false);
++      await standardInit();
++      const history = await gUpdateManager.getHistory();
++      Assert.equal(history.length, 1, "Keep pre-snapshot history");
++      Assert.equal(history[0].name, "legacy record");
 +      await assertExperimentalUpdateSelection(product, installed);
 +      return;
 +    }
