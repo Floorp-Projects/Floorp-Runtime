@@ -200,6 +200,17 @@ class WindowsVerificationTests(unittest.TestCase):
             self.verify(self.make_zip())
         self.native.assert_not_called()
 
+    def test_windows_device_names_use_superscript_digits(self):
+        for stem in ("COM", "LPT"):
+            for digit in ("\u00b9", "\u00b2", "\u00b3"):
+                listing = f"Path = core/{stem}{digit}.txt\nAttributes = A\n"
+                with self.assertRaisesRegex(ValueError, "Unsafe archive member"):
+                    parse_installer_members(listing)
+        name = "core/COM\uff82.txt"
+        self.assertEqual(
+            parse_installer_members(f"Path = {name}\nAttributes = A\n"), {name}
+        )
+
     def test_installer_listing_rejects_links_and_case_alias(self):
         listing = "Path = core\\floorp.exe\nSize = 256\nAttributes = A\n"
         self.assertEqual(parse_installer_members(listing), {"core/floorp.exe"})

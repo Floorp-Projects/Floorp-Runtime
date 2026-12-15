@@ -30,7 +30,7 @@ EXECUTABLES = {"floorp.exe", "floorp-daylight.exe", "floorp-starlight.exe"}
 AMD64 = (0x8664, 0x20B)
 I386 = (0x14C, 0x10B)
 MAX_EXPANDED = 4 * 1024**3
-DEVICES = re.compile(r"(?i)(CON|PRN|AUX|NUL|COM[0-9ﾂｹﾂｲﾂｳ]|LPT[0-9ﾂｹﾂｲﾂｳ])")
+DEVICES = re.compile(r"(?i)(CON|PRN|AUX|NUL|(?:COM|LPT)[0-9\u00b9\u00b2\u00b3])")
 
 
 def file_digest(path):
