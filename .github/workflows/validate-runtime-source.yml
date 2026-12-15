@@ -27,6 +27,11 @@ permissions:
         type: string
         required: false
         default: ''
+      floorp_preview_pin:
+        description: Unsigned Starlight Linux preview pin JSON (public Actions artifacts, leave other inputs at defaults)
+        type: string
+        required: false
+        default: ''
       validation_target:
         description: Target for isolated Runtime proof when validation_flavor is set
         type: choice
@@ -36,7 +41,42 @@ permissions:
         default: linux-x86_64
 
 jobs:
+  reject-mixed-preview-inputs:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.floorp_preview_pin != '' &&
+      (inputs.validation_target != 'linux-x86_64' ||
+       inputs.validation_flavor != '' ||
+       inputs.requested_MOZ_BUILD_DATE != '')
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Reject ambiguous preview requests
+        run: |
+          echo '::error::Pass only floorp_preview_pin and leave the Runtime build inputs at their defaults.'
+          exit 1
+
+  floorp-starlight-preview:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.floorp_preview_pin != '' &&
+      inputs.validation_target == 'linux-x86_64' &&
+      inputs.validation_flavor == '' &&
+      inputs.requested_MOZ_BUILD_DATE == ''
+    permissions:
+      actions: read
+      contents: read
+    uses: Floorp-Projects/Floorp/.github/workflows/package.yml@75613230427aac4c6c474c4877780596c5ac3b24
+    with:
+      platform: Linux-x64
+      provenance_mode: experimental-v2-validation
+      experimental_candidate_pin: ${{ inputs.floorp_preview_pin }}
+      floorp_head_sha: 75613230427aac4c6c474c4877780596c5ac3b24
+      skip_signing: true
+
   resolve-build-context:
+    if: inputs.floorp_preview_pin == ''
     uses: ./.github/workflows/resolve-build-context.yml
     with:
       requested_moz_build_date: >-
