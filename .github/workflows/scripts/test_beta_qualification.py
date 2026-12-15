@@ -96,6 +96,30 @@ class BetaQualificationTests(unittest.TestCase):
             ):
                 git("apply", "--cached", "--whitespace=error-all", str(patches / path))
 
+            updater = subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    str(ROOT),
+                    "show",
+                    ":toolkit/mozapps/update/updater/updater.cpp",
+                ],
+                env=env,
+                text=True,
+                encoding="utf-8",
+            )
+            # This beta train uses a separate DMG helper, not an updater flag.
+            failure = updater.split(
+                "threadArgs.marChannelID = gMARStrings.MARChannelID.get();", 1
+            )[1]
+            staging = failure.split("#    ifdef FLOORP_RUNTIME_STAGING_MAR", 1)[
+                1
+            ].split("#    else", 1)[0]
+            self.assertNotIn("isDMGInstall", staging)
+            self.assertIn("WriteStatusFile(UPDATE_SETTINGS_FILE_CHANNEL);", staging)
+            self.assertIn("LaunchCallbackAndPostProcessApps(", staging)
+            self.assertIn("return 1;", staging)
+
 
 if __name__ == "__main__":
     unittest.main()

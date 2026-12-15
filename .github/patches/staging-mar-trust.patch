@@ -152,16 +152,14 @@ index e8b9052c091..948b12d8e63 100644
    if (argc == 2 && NS_tstrcmp(argv[1], NS_T("--channels-allowed")) == 0) {
  #ifdef MOZ_VERIFY_MAR_SIGNATURE
      int rv = PopulategMARStrings();
-@@ -4087,9 +4108,17 @@ int NS_main(int argc, NS_tchar** argv) {
+@@ -4087,9 +4108,15 @@ int NS_main(int argc, NS_tchar** argv) {
        if (PopulategMARStrings() == OK) {
          threadArgs.marChannelID = gMARStrings.MARChannelID.get();
        } else {
 +#    ifdef FLOORP_RUNTIME_STAGING_MAR
-+        if (!isDMGInstall) {
-+          WriteStatusFile(UPDATE_SETTINGS_FILE_CHANNEL);
-+          LaunchCallbackAndPostProcessApps(argc, argv, std::move(umaskContext));
-+          return 1;
-+        }
++        WriteStatusFile(UPDATE_SETTINGS_FILE_CHANNEL);
++        LaunchCallbackAndPostProcessApps(argc, argv, std::move(umaskContext));
++        return 1;
 +#    else
          fprintf(stderr,
                  "Unable to retrieve MAR channels in unelevated updater; "
