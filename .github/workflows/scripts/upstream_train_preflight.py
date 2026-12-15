@@ -26,6 +26,8 @@ REVIEW_PATHS = {
         "browser/app",
     ),
     "MAR": (
+        "tools/update-packaging",
+        "build/update-settings.ini",
         "modules/libmar",
         "toolkit/mozapps/update",
         "build/moz.configure/update-programs.configure",
@@ -39,6 +41,8 @@ REVIEW_PATHS = {
         "toolkit/mozapps/update/updater",
     ),
     "protection": (
+        ".taskcluster.yml",
+        ".cron.yml",
         ".github",
         ".gitmodules",
         "taskcluster",
@@ -53,11 +57,16 @@ REVIEW_PATHS = {
 
 def _git(root, *args, payload=None):
     result = subprocess.run(
-        ["git", "--no-replace-objects", "--no-lazy-fetch", "-C", str(root), *args],
+        ["git", "--no-replace-objects", "-C", str(root), *args],
         input=payload,
         capture_output=True,
         check=False,
-        env={**os.environ, "GIT_ALLOW_PROTOCOL": "", "GIT_OPTIONAL_LOCKS": "0"},
+        env={
+            **os.environ,
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_OPTIONAL_LOCKS": "0",
+        },
     )
     if result.returncode:
         raise ValueError(

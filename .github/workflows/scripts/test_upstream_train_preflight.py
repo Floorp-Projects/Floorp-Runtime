@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from upstream_train_preflight import preflight
 
@@ -90,6 +91,35 @@ class UpstreamTrainPreflightTest(unittest.TestCase):
             "observed": copy.deepcopy(expectation),
             "overlay": overlay,
         }
+
+    def test_release_inputs_require_review_on_their_own(self):
+        for path, category in (
+            ("tools/update-packaging/make_full_update.sh", "MAR"),
+            ("build/update-settings.ini", "MAR"),
+            (".taskcluster.yml", "protection"),
+            (".cron.yml", "protection"),
+        ):
+            with self.subTest(path=path):
+                runtime, source, base, _ = self.fixture()
+                save(source, path, "changed release input\n")
+                incoming = upstream(commit(source, path), "release")
+                report = preflight(runtime, source, "release", self.plan(base, incoming))
+                self.assertEqual(report["outcome"], "review-required")
+                self.assertIn(category, report["review"][0]["categories"])
+
+    def test_local_git_uses_portable_offline_options(self):
+        runtime, source, base, recorded = self.fixture()
+        run = subprocess.run
+
+        def local_only(command, **kwargs):
+            self.assertNotIn("--no-lazy-fetch", command)
+            self.assertEqual(kwargs["env"]["GIT_NO_LAZY_FETCH"], "1")
+            self.assertEqual(kwargs["env"]["GIT_ALLOW_PROTOCOL"], "")
+            return run(command, **kwargs)
+
+        with patch("upstream_train_preflight.subprocess.run", local_only):
+            report = preflight(runtime, source, "release", self.plan(base, recorded))
+        self.assertEqual(report["outcome"], "skip")
 
     def test_same_release_is_noop_and_ordinary_same_train_change_is_proposal_only(self):
         runtime, source, base, recorded = self.fixture()
