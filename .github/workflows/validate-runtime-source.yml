@@ -41,6 +41,22 @@ permissions:
         default: linux-x86_64
 
 jobs:
+  reject-mixed-preview-inputs:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.floorp_preview_pin != '' &&
+      (inputs.validation_target != 'linux-x86_64' ||
+       inputs.validation_flavor != '' ||
+       inputs.requested_MOZ_BUILD_DATE != '')
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Reject ambiguous preview requests
+        run: |
+          echo '::error::Pass only floorp_preview_pin and leave the Runtime build inputs at their defaults.'
+          exit 1
+
   floorp-starlight-preview:
     if: >-
       github.event_name == 'workflow_dispatch' &&
