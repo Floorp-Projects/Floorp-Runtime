@@ -100,7 +100,8 @@ if [[ -d ".github/assets/branding" ]]; then
     fi
     BRANDING="$(python3 .github/workflows/scripts/runtime_product_identity.py \
       --mozconfig mozconfig --branding-root browser/branding \
-      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR")"
+      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR" \
+      --platform "$PLATFORM")"
     if [[ -n "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}" ]]; then
       MAR_PATCH=.github/patches/staging-mar-trust.patch
       git apply --check --whitespace=error-all "$MAR_PATCH"
@@ -113,6 +114,9 @@ if [[ -d ".github/assets/branding" ]]; then
     if [[ "$PLATFORM" == "mac" ]]; then
       python3 .github/workflows/scripts/runtime_macos_identity.py \
         --source "$GITHUB_WORKSPACE" --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR"
+    fi
+    if [[ "$PLATFORM" == "windows" ]]; then
+      git apply --whitespace=error-all .github/patches/validation/windows-installer-identity.patch
     fi
   elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
