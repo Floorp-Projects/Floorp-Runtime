@@ -119,10 +119,9 @@ index 644864305ec..e75890a31df 100644
    // the name is a valid object-path element:
    // https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-marshaling-object-path
 diff --git a/xpcom/glue/XREAppData.cpp b/xpcom/glue/XREAppData.cpp
-index 444a5b8b338..1809013f112 100644
 --- a/xpcom/glue/XREAppData.cpp
 +++ b/xpcom/glue/XREAppData.cpp
-@@ -31,6 +31,20 @@ XREAppData& XREAppData::operator=(const StaticXREAppData& aOther) {
+@@ -31,6 +31,27 @@ XREAppData& XREAppData::operator=(const StaticXREAppData& aOther) {
  
  XREAppData& XREAppData::operator=(const XREAppData& aOther) = default;
  
@@ -134,6 +133,13 @@ index 444a5b8b338..1809013f112 100644
 +                                       nsCaseInsensitiveCStringComparator)) {
 +    return false;
 +  }
++  // nsAppRunner applies the remoting override before profile discovery.
++  // Keep the product root and default D-Bus name tied to its profile.
++  const char* overrideName = getenv("MOZ_APP_REMOTINGNAME");
++  if (overrideName && strcmp(overrideName, remotingName) == 0) {
++    return strcmp(profile, "Floorp-Daylight") == 0 ||
++           strcmp(profile, "Floorp-Starlight") == 0;
++  }
 +  return (strcmp(profile, "Floorp-Daylight") == 0 &&
 +          strcmp(remotingName, "floorp-daylight") == 0) ||
 +         (strcmp(profile, "Floorp-Starlight") == 0 &&
@@ -143,12 +149,12 @@ index 444a5b8b338..1809013f112 100644
  void XREAppData::SanitizeNameForDBus(nsACString& aName) {
    auto IsValidDBusNameChar = [](char aChar) {
      return IsAsciiAlpha(aChar) || IsAsciiDigit(aChar) || aChar == '_';
-@@ -52,7 +66,11 @@ void XREAppData::GetDBusAppName(nsACString& aName) const {
+@@ -52,7 +73,11 @@ void XREAppData::GetDBusAppName(nsACString& aName) const {
    if (env) {
      aName.Assign(env);
    } else {
 +#ifdef MOZ_WIDGET_GTK
-+    aName.Assign(HasFloorpSnapshotIdentity() ? remotingName : name);
++    aName.Assign(HasFloorpSnapshotIdentity() ? profile : name);
 +#else
      aName.Assign(name);
 +#endif

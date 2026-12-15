@@ -68,7 +68,7 @@
     },
     {
       "path": ".github/patches/upstream/nxXREDirProvider.cpp.patch",
-      "sha256": "a99af3fda16a54d645e1365398742ab0145836ce4cc37608788815c9ae1f4345"
+      "sha256": "71f7e754fb0cc5acb4cc8776b42927b303abb3a52d13fe8f9c71d6f8042ba36e"
     },
     {
       "path": ".github/patches/upstream/pgo-test-helper-install.patch",
@@ -116,7 +116,7 @@
     },
     {
       "path": ".github/patches/upstream/toolkit-tests-gtest-TestXREAppDir.cpp.patch",
-      "sha256": "f6417d67ad907ea9fd978c3cfad82d714a13ad5f691f86d1193cbda79fd139c8"
+      "sha256": "0667eb6ac78973927b94f91a4d7d91a2e29bebb45298bf747ca6e7c35cf96367"
     },
     {
       "path": ".github/patches/upstream/toolkit-xre-nsAppRunner.cpp.patch",
