@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import platform
@@ -31,7 +30,7 @@ EXECUTABLES = {"floorp.exe", "floorp-daylight.exe", "floorp-starlight.exe"}
 AMD64 = (0x8664, 0x20B)
 I386 = (0x14C, 0x10B)
 MAX_EXPANDED = 4 * 1024**3
-DEVICES = re.compile(r"(?i)(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])")
+DEVICES = re.compile(r"(?i)(CON|PRN|AUX|NUL|COM[0-9ﾂｹﾂｲﾂｳ]|LPT[0-9ﾂｹﾂｲﾂｳ])")
 
 
 def file_digest(path):
@@ -124,10 +123,19 @@ def list_installer_members(seven_zip, installer):
     return parse_installer_members(listing)
 
 
-def read_installer_member(seven_zip, installer, name):
-    return subprocess.check_output(
-        [seven_zip, "x", "-so", "-spd", "--", installer, name],
-        timeout=60,
+def extract_installer_members(seven_zip, installer, destination, members):
+    # NSIS packages use solid compression. Read the payload once, selecting
+    # only files from the already verified inventory.
+    selection = destination.parent / "members.txt"
+    selection.write_text("\n".join(sorted(members)), encoding="utf-8")
+    subprocess.run(
+        [
+            seven_zip, "x", "-spd", "-scsUTF-8", "-aos", f"-o{destination}",
+            f"-i@{selection}", "--", installer,
+        ],
+        check=True,
+        timeout=300,
+        stdout=subprocess.DEVNULL,
     )
 
 
@@ -164,7 +172,7 @@ def verify_windows_artifact(
     scratch,
     native_probe,
     list_installer,
-    read_installer,
+    extract_installer,
 ):
     positive_id(artifact_id, "artifact ID")
     match(artifact_digest, r"sha256:[0-9a-f]{64}", "artifact digest")
@@ -239,13 +247,15 @@ def verify_windows_artifact(
             raise ValueError(
                 "Installer inventory differs from the Windows Runtime package"
             )
-        setup = read_installer(installer, "setup.exe")
-        check_pe(io.BytesIO(setup), (I386, AMD64), "installer setup.exe")
-        digests = {"setup.exe": "sha256:" + hashlib.sha256(setup).hexdigest()}
-        for name in required:
+        extracted = root / "installer-payload"
+        extracted.mkdir()
+        extract_installer(installer, extracted, members)
+        with (extracted / "setup.exe").open("rb") as stream:
+            check_pe(stream, (I386, AMD64), "installer setup.exe")
+        digests = {"setup.exe": file_digest(extracted / "setup.exe")}
+        for name in sorted(package_names):
             member = f"core/{name}"
-            data = read_installer(installer, member)
-            digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            digest = file_digest(extracted / member)
             if digest != file_digest(app / name):
                 raise ValueError(f"Installer member differs from package: {member}")
             digests[member] = digest
@@ -348,7 +358,7 @@ def main():
             args.scratch,
             run_windows_probe,
             partial(list_installer_members, seven_zip),
-            partial(read_installer_member, seven_zip),
+            partial(extract_installer_members, seven_zip),
         )
         for path, value in (
             (args.output, observation),

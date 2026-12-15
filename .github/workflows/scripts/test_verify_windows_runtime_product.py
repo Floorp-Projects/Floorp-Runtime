@@ -68,7 +68,13 @@ class WindowsVerificationTests(unittest.TestCase):
         self.installer["setup.exe"] = pe(0x14C)
         self.native = Mock(return_value=(FULL_VERSION, CHANNEL))
         self.list_installer = Mock(side_effect=lambda _: set(self.installer))
-        self.read_installer = Mock(side_effect=lambda _, name: self.installer[name])
+
+    def extract_installer(self, installer, destination, members):
+        self.assertEqual(members, set(self.installer))
+        for name, data in self.installer.items():
+            path = destination / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
 
     def make_zip(self, extra=None):
         archive = {
@@ -94,7 +100,7 @@ class WindowsVerificationTests(unittest.TestCase):
             self.root,
             self.native,
             self.list_installer,
-            self.read_installer,
+            self.extract_installer,
             **kwargs,
         )
 
@@ -117,6 +123,27 @@ class WindowsVerificationTests(unittest.TestCase):
         self.assertEqual(inventory["executable"], f"{APP}.exe")
         self.assertEqual(set(inventory["installer_members"]), set(self.installer))
         self.assertEqual(self.native.call_args.args[0].name, f"{APP}.exe")
+
+    def test_full_installer_matches_runtime_before_probe(self):
+        for name in ("omni.ja", "xul.dll", "browser/omni.ja"):
+            with self.subTest(name=name):
+                self.package[name] = b"expected"
+                self.installer[f"core/{name}"] = b"replaced"
+                with self.assertRaisesRegex(ValueError, "Installer member differs"):
+                    self.verify(self.make_zip())
+                self.native.assert_not_called()
+                self.installer[f"core/{name}"] = self.package[name]
+        _, report = self.verify(self.make_zip())
+        self.assertEqual(set(report["installer_member_digests"]), set(self.installer))
+
+    def test_reports_are_scoped_to_the_run_attempt(self):
+        workflow = (Path(__file__).parents[1] / "validate-runtime-source.yml").read_text()
+        for report in ("product-observation", "installer-inventory"):
+            self.assertIn(
+                f"name: runtime-{report}-windows-x86_64-attempt-"
+                "${{ github.run_attempt }}",
+                workflow,
+            )
 
     def test_tampered_digest_stops_before_running_anything(self):
         self.make_zip()
