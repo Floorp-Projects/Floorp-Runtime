@@ -164,6 +164,23 @@ class ProductIdentityTests(unittest.TestCase):
                 self.assertIn("!define FLOORP_EXPERIMENTAL_WIN_INSTALLER\n", branding)
         self.assertEqual(stable_branding.read_bytes(), saved_stable_branding)
 
+    def test_windows_validation_checks_before_both_cleanup_paths(self):
+        github = Path(__file__).resolve().parents[2]
+        patch = (github / "patches/validation/windows-installer-identity.patch").read_text()
+        setup = (github / "workflows/scripts/setup-floorp.sh").read_text()
+        self.assertIn(
+            'if [[ "$PLATFORM" == "windows" ]]; then\n'
+            '      git apply --whitespace=error-all .github/patches/validation/windows-installer-identity.patch',
+            setup,
+        )
+        self.assertIn(' Function leaveSummary\n+  Call FloorpCheckInstall\n   Call CheckIfInstallExisted', patch)
+        self.assertIn(' Section "-InstallStartCleanup"\n+  Call FloorpCheckInstall', patch)
+        guard = patch.split("+Function FloorpCheckInstall\n")[1].split("+FunctionEnd")[0]
+        self.assertIn(r'IfFileExists "$EXEDIR\core\${FileMainEXE}"', guard)
+        for exe in ("floorp.exe", "floorp-daylight.exe", "floorp-starlight.exe"):
+            self.assertIn(f'!if "${{FileMainEXE}}" != "{exe}"', guard)
+            self.assertIn(f'IfFileExists "$INSTDIR\\{exe}" floorp_foreign_install', guard)
+
     def test_probe_uses_compiled_channel_and_ini_identity(self):
         ini = """[App]
 BuildID=20261208175451

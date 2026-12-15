@@ -1,18 +1,27 @@
 diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/windows/nsis/installer.nsi
+index bdae08d33..3e9f2b253 100755
 --- a/browser/installer/windows/nsis/installer.nsi
 +++ b/browser/installer/windows/nsis/installer.nsi
-@@ -245,6 +245,29 @@
+@@ -243,8 +243,41 @@ ChangeUI IDD_VERIFY "${NSISDIR}\Contrib\UIs\default.exe"
+ ################################################################################
+ # Install Sections
  
- ; Cleanup operations to perform at the start of the installation.
- Section "-InstallStartCleanup"
-+!ifdef FLOORP_EXPERIMENTAL_WIN_INSTALLER
++Function FloorpCheckInstall
++!if "${FileMainEXE}" != "floorp.exe"
++!if "${FileMainEXE}" != "floorp-daylight.exe"
++!if "${FileMainEXE}" != "floorp-starlight.exe"
++  !error "Unrecognized Floorp validation executable"
++!endif
++!endif
++!endif
++!if "${FileMainEXE}" != "floorp.exe"
 +  IfFileExists "$INSTDIR\floorp.exe" floorp_foreign_install
-+!if "${FileMainEXE}" == "floorp-daylight.exe"
-+  IfFileExists "$INSTDIR\floorp-starlight.exe" floorp_foreign_install
-+!else if "${FileMainEXE}" == "floorp-starlight.exe"
++!endif
++!if "${FileMainEXE}" != "floorp-daylight.exe"
 +  IfFileExists "$INSTDIR\floorp-daylight.exe" floorp_foreign_install
-+!else
-+  !error "Unrecognized Floorp snapshot executable"
++!endif
++!if "${FileMainEXE}" != "floorp-starlight.exe"
++  IfFileExists "$INSTDIR\floorp-starlight.exe" floorp_foreign_install
 +!endif
 +  Goto floorp_install_dir_ok
 +floorp_foreign_install:
@@ -27,11 +36,15 @@ diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/wi
 +    SetErrorLevel 2
 +    Quit
 +floorp_payload_ok:
-+!endif
++FunctionEnd
++
+ ; Cleanup operations to perform at the start of the installation.
+ Section "-InstallStartCleanup"
++  Call FloorpCheckInstall
    System::Call "kernel32::GetTickCount()l .s"
    Pop $InstallPhaseStart
  
-@@ -327,7 +350,9 @@
+@@ -327,7 +360,9 @@ Section "-InstallStartCleanup"
    ${InitHashAppModelId} "$INSTDIR" "Software\Mozilla\${AppName}\TaskBarIDs"
  
    ; Clean up old maintenance service logs
@@ -41,7 +54,7 @@ diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/wi
  
    ${RemoveDeprecatedFiles}
    ${RemovePrecompleteEntries} "false"
-@@ -539,8 +564,10 @@
+@@ -539,8 +574,10 @@ Section "-Application" APP_IDX
  
    StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\$R9"
    ${CreateRegKey} "$RegHive" "$0" 0
@@ -52,10 +65,19 @@ diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/wi
  
    ${If} $RegHive == "HKLM"
      ; Set the permitted LSP Categories
+@@ -1499,6 +1536,7 @@ Function preSummary
+ FunctionEnd
+ 
+ Function leaveSummary
++  Call FloorpCheckInstall
+   Call CheckIfInstallExisted
+ 
+   ; Try to delete the app executable and if we can't delete it try to find the
 diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index 7a39e2f81..3c0d023a0 100755
 --- a/browser/installer/windows/nsis/uninstaller.nsi
 +++ b/browser/installer/windows/nsis/uninstaller.nsi
-@@ -483,7 +483,9 @@
+@@ -483,7 +483,9 @@ Section "Uninstall"
    ${EndIf}
  
    ; Clean up old maintenance service logs
@@ -65,7 +87,7 @@ diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/
  
    ; Remove any app model id's stored in the registry for this install path
    DeleteRegValue HKCU "Software\Mozilla\${AppName}\TaskBarIDs" "$INSTDIR"
-@@ -579,12 +581,14 @@
+@@ -579,12 +581,14 @@ Section "Uninstall"
      StrCpy $0 "Software\Microsoft\MediaPlayer\ShimInclusionList\${FileMainEXE}"
      DeleteRegKey HKLM "$0"
      DeleteRegKey HKCU "$0"

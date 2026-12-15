@@ -115,7 +115,7 @@ if [[ -d ".github/assets/branding" ]]; then
       python3 .github/workflows/scripts/runtime_macos_identity.py \
         --source "$GITHUB_WORKSPACE" --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR"
     fi
-    if [[ "$PLATFORM" == "windows" && "$FLOORP_RUNTIME_VALIDATION_FLAVOR" != "stable" ]]; then
+    if [[ "$PLATFORM" == "windows" ]]; then
       git apply --whitespace=error-all .github/patches/validation/windows-installer-identity.patch
     fi
   elif [[ "$DEBUG" == "true" ]]; then
