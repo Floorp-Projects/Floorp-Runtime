@@ -1,7 +1,111 @@
+diff --git a/toolkit/mozapps/update/FloorpUpdateVersion.sys.mjs b/toolkit/mozapps/update/FloorpUpdateVersion.sys.mjs
+new file mode 100644
+--- /dev/null
++++ b/toolkit/mozapps/update/FloorpUpdateVersion.sys.mjs
+@@ -0,0 +1,86 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++const VERSION =
++  /^([0-9]+\.[0-9]+\.[0-9]+)(?:-(daylight|starlight)\.([1-9][0-9]*))?$/;
++const CANONICAL_BASE =
++  /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
++
++export function parseFloorpMachineVersion(value) {
++  const match = typeof value == "string" ? VERSION.exec(value) : null;
++  if (!match || match[0] !== value) {
++    return null;
++  }
++  const [, base, channel = "stable", sequence = null] = match;
++  if (!base.split(".").map(Number).every(Number.isSafeInteger)) {
++    return null;
++  }
++  if (
++    (channel != "stable" && !CANONICAL_BASE.test(base)) ||
++    (channel == "starlight" && base != "0.1.0")
++  ) {
++    return null;
++  }
++  return { channel, base, sequence };
++}
++
++function compareBase(local, remote) {
++  const localParts = local.split(".").map(Number);
++  const remoteParts = remote.split(".").map(Number);
++  for (let i = 0; i < localParts.length; i++) {
++    const difference = remoteParts[i] - localParts[i];
++    if (difference != 0) {
++      return Math.sign(difference);
++    }
++  }
++  return 0;
++}
++
++export function classifyFloorpUpdate(local, remote) {
++  const current = parseFloorpMachineVersion(local);
++  const next = parseFloorpMachineVersion(remote);
++  if (!current || !next || current.channel !== next.channel) {
++    return null;
++  }
++
++  const baseComparison = compareBase(current.base, next.base);
++  if (baseComparison !== 0 || current.channel == "stable") {
++    return baseComparison;
++  }
++  if (current.sequence === next.sequence) {
++    return 0;
++  }
++
++  // Equal-length canonical decimal strings compare without rounding.
++  const nextSequenceIsNewer =
++    next.sequence.length > current.sequence.length ||
++    (next.sequence.length === current.sequence.length &&
++      next.sequence > current.sequence);
++  return nextSequenceIsNewer ? 1 : -1;
++}
++
++const SNAPSHOT_ELEVATION_PREFIX = "floorp-snapshot:";
++
++export function getFloorpSnapshotElevationVersion(channel, update) {
++  if (
++    update.unsupported ||
++    !["daylight", "starlight"].includes(channel) ||
++    parseFloorpMachineVersion(update.appVersion2)?.channel !== channel
++  ) {
++    return null;
++  }
++  return SNAPSHOT_ELEVATION_PREFIX + update.appVersion2;
++}
++
++export function matchesFloorpElevationVersion(
++  stored,
++  geckoVersion,
++  snapshotVersion
++) {
++  if (snapshotVersion && stored?.startsWith(SNAPSHOT_ELEVATION_PREFIX)) {
++    return stored === snapshotVersion;
++  }
++  // The profile may still hold a user's opt-out under a Gecko-only version.
++  return Services.vc.compare(stored, geckoVersion) === 0;
++}
 diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
 --- a/toolkit/mozapps/update/UpdateService.sys.mjs
 +++ b/toolkit/mozapps/update/UpdateService.sys.mjs
-@@ -13,6 +13,26 @@
+@@ -3,6 +3,12 @@
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
++import {
++  classifyFloorpUpdate,
++  getFloorpSnapshotElevationVersion,
++  matchesFloorpElevationVersion,
++  parseFloorpMachineVersion,
++} from "resource://gre/modules/FloorpUpdateVersion.sys.mjs";
+ import { AUSTLMY } from "resource://gre/modules/UpdateTelemetry.sys.mjs";
+ 
+ import {
+@@ -13,6 +19,26 @@
  } from "moz-src:///toolkit/components/bitsdownload/Bits.sys.mjs";
  import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
  import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -28,48 +132,35 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  
  const lazy = {};
  
-@@ -1948,19 +1968,78 @@
+@@ -1948,19 +1974,75 @@
    AUSTLMY.pingStateCode(suffix, stateCode);
  }
  
-+function parseVersion2(version) {
-+  if (
-+    typeof version != "string" ||
-+    !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version)
-+  ) {
-+    return null;
-+  }
-+  const parts = version.split(".").map(Number);
-+  return parts.every(Number.isSafeInteger) ? parts : null;
-+}
-+
-+function compareVersion2(left, right) {
-+  const leftParts = parseVersion2(left);
-+  const rightParts = parseVersion2(right);
-+  if (!leftParts || !rightParts) {
-+    return null;
-+  }
-+  for (let i = 0; i < leftParts.length; i++) {
-+    if (leftParts[i] != rightParts[i]) {
-+      return leftParts[i] < rightParts[i] ? -1 : 1;
-+    }
-+  }
-+  return 0;
-+}
++const FLOORP_UPDATE_PRODUCT = ["daylight", "starlight"].includes(
++  AppConstants.MOZ_UPDATE_CHANNEL
++)
++  ? AppConstants.MOZ_UPDATE_CHANNEL
++  : "stable";
 +
 +function isCandidateAtLeastAsNewAs(candidate, previous) {
 +  const geckoComparison = Services.vc.compare(
 +    candidate.appVersion,
 +    previous.appVersion
 +  );
++  const floorpComparison = classifyFloorpUpdate(
++    previous.appVersion2,
++    candidate.appVersion2
++  );
++  if (FLOORP_UPDATE_PRODUCT != "stable") {
++    return (
++      floorpComparison === 1 ||
++      (floorpComparison === 0 && geckoComparison >= 0)
++    );
++  }
 +  if (geckoComparison != 0) {
 +    return geckoComparison > 0;
 +  }
 +
-+  const floorpComparison = compareVersion2(
-+    candidate.appVersion2,
-+    previous.appVersion2
-+  );
 +  if (floorpComparison === null) {
 +    // At equal Gecko versions, prefer explicit Floorp version metadata.
 +    return candidate.appVersion2 != null || previous.appVersion2 == null;
@@ -82,8 +173,9 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
   * version and build ID values passed. Otherwise it returns false.
   */
 -function updateIsAtLeastAsOldAs(update, version, buildID) {
+-  if (!update || !update.appVersion || !update.buildID) {
 +function updateIsAtLeastAsOldAs(update, version, buildID, version2, buildID2) {
-   if (!update || !update.appVersion || !update.buildID) {
++  if (!update) {
      return false;
    }
 -  let versionComparison = Services.vc.compare(update.appVersion, version);
@@ -91,12 +183,22 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
 -    versionComparison < 0 ||
 -    (versionComparison == 0 && update.buildID == buildID)
 -  );
++  if (!update.appVersion || !update.buildID) {
++    return FLOORP_UPDATE_PRODUCT != "stable";
++  }
 +  const versionComparison = Services.vc.compare(update.appVersion, version);
++  const floorpComparison = classifyFloorpUpdate(version2, update.appVersion2);
++  if (FLOORP_UPDATE_PRODUCT != "stable") {
++    return (
++      versionComparison < 0 ||
++      floorpComparison !== 1 ||
++      parseFloorpMachineVersion(version2)?.channel !== FLOORP_UPDATE_PRODUCT
++    );
++  }
 +  if (versionComparison != 0) {
 +    return versionComparison < 0;
 +  }
 +
-+  const floorpComparison = compareVersion2(update.appVersion2, version2);
 +  if (floorpComparison !== null) {
 +    if (floorpComparison != 0) {
 +      return floorpComparison < 0;
@@ -113,7 +215,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  }
  
  /**
-@@ -1971,27 +2050,28 @@
+@@ -1971,27 +2053,28 @@
    return updateIsAtLeastAsOldAs(
      update,
      Services.appinfo.version,
@@ -152,7 +254,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
    );
  }
  
-@@ -2339,6 +2419,19 @@
+@@ -2339,6 +2422,19 @@
      "type",
      "unsupported",
      "platformVersion",
@@ -172,15 +274,35 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
    ];
  
    /**
-@@ -2364,6 +2457,16 @@
+@@ -2346,10 +2442,12 @@
+    *
+    * @param   update
+    *          An <update> element to initialize this object with
++   * @param   fromHistory
++   *          True only for archived records, never pending or remote offers.
+    * @throws if the update contains no patches
+    * @class
+    */
+-  constructor(update) {
++  constructor(update, fromHistory = false) {
+     this._patches = [];
+     this._properties = {};
+     this.isCompleteUpdate = false;
+@@ -2364,6 +2462,22 @@
      // further initialization
      if (!update) {
        return;
 +    }
 +
++    const machineVersion = parseFloorpMachineVersion(
++      update.getAttribute("appVersion2")
++    );
++    const snapshot = FLOORP_UPDATE_PRODUCT != "stable";
 +    if (
-+      update.hasAttribute("appVersion2") &&
-+      !parseVersion2(update.getAttribute("appVersion2"))
++      !(snapshot && fromHistory) &&
++      (update.hasAttribute("appVersion2")
++        ? machineVersion?.channel !== FLOORP_UPDATE_PRODUCT
++        : snapshot && update.getAttribute("unsupported") != "true")
 +    ) {
 +      throw Components.Exception(
 +        "Invalid Floorp update version",
@@ -189,7 +311,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
      }
  
      for (let i = 0; i < update.childNodes.length; ++i) {
-@@ -2437,6 +2540,19 @@
+@@ -2437,6 +2551,19 @@
            case "statusText":
            case "type":
            case "platformVersion":
@@ -209,7 +331,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
              this[attr.name] = attr.value;
              break;
            default:
-@@ -2581,6 +2697,23 @@
+@@ -2581,6 +2708,23 @@
      if (this.elevationFailure) {
        update.setAttribute("elevationFailure", this.elevationFailure);
      }
@@ -233,7 +355,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
  
      for (let [name, value] of Object.entries(this._properties)) {
        if (value.present && !this._attrNames.includes(name)) {
-@@ -3069,19 +3202,11 @@
+@@ -3069,19 +3213,11 @@
      ) {
        let tooOldUpdate;
        if (
@@ -255,7 +377,15 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
        ) {
          tooOldUpdate = lazy.UM.internal.downloadingUpdate;
        }
-@@ -3845,7 +3970,7 @@
+@@ -3804,7 +3940,6 @@
+     // Choose the newest of the available minor and major updates.
+     var majorUpdate = null;
+     var minorUpdate = null;
+-    var vc = Services.vc;
+     let lastCheckCode = AUSTLMY.CHK_NO_COMPAT_UPDATE_FOUND;
+ 
+     for (const update of updates) {
+@@ -3845,7 +3980,7 @@
              majorUpdate = update;
            } else if (
              !update.unsupported &&
@@ -264,7 +394,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
            ) {
              majorUpdate = update;
            }
-@@ -3855,7 +3980,7 @@
+@@ -3855,7 +3990,7 @@
              minorUpdate = update;
            } else if (
              !update.unsupported &&
@@ -273,7 +403,7 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
            ) {
              minorUpdate = update;
            }
-@@ -3871,6 +3996,14 @@
+@@ -3871,16 +4006,35 @@
      }
  
      let update = minorUpdate || majorUpdate;
@@ -287,4 +417,109 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
 +    }
      if (AppConstants.platform == "macosx" && update) {
        if (getElevationRequired()) {
++        const snapshotVersion = getFloorpSnapshotElevationVersion(
++          AppConstants.MOZ_UPDATE_CHANNEL,
++          update
++        );
++        const elevationVersion = snapshotVersion ?? update.appVersion;
          let installAttemptVersion = Services.prefs.getCharPref(
+           PREF_APP_UPDATE_ELEVATE_VERSION,
+           null
+         );
+-        if (vc.compare(installAttemptVersion, update.appVersion) != 0) {
++        if (
++          !matchesFloorpElevationVersion(
++            installAttemptVersion,
++            update.appVersion,
++            snapshotVersion
++          )
++        ) {
+           Services.prefs.setCharPref(
+             PREF_APP_UPDATE_ELEVATE_VERSION,
+-            update.appVersion
++            elevationVersion
+           );
+           if (
+             Services.prefs.prefHasUserValue(PREF_APP_UPDATE_CANCELATIONS_OSX)
+@@ -3914,7 +4068,13 @@
+               this._pingSuffix,
+               AUSTLMY.CHK_ELEVATION_DISABLED_FOR_VERSION
+             );
+-          } else if (vc.compare(rejectedVersion, update.appVersion) == 0) {
++          } else if (
++            matchesFloorpElevationVersion(
++              rejectedVersion,
++              update.appVersion,
++              snapshotVersion
++            )
++          ) {
+             LOG(
+               "UpdateService:selectUpdate - the user requires elevation to " +
+                 "install this update, but elevation is disabled for this " +
+@@ -3926,6 +4086,16 @@
+               AUSTLMY.CHK_ELEVATION_OPTOUT_FOR_VERSION
+             );
+           } else {
++            // A manual check can clear legacy opt-out and cancellation prefs.
++            // Now record the exact snapshot for any subsequent attempts.
++            if (
++              snapshotVersion && installAttemptVersion !== snapshotVersion
++            ) {
++              Services.prefs.setCharPref(
++                PREF_APP_UPDATE_ELEVATE_VERSION,
++                snapshotVersion
++              );
++            }
+             LOG(
+               "UpdateService:selectUpdate - the user requires elevation to " +
+                 "install the update."
+@@ -4847,7 +5017,7 @@
+ 
+         let update;
+         try {
+-          update = new Update(updateElement);
++          update = new Update(updateElement, fileName == FILE_UPDATES_XML);
+         } catch (e) {
+           LOG("UpdateManager:_loadXMLFileIntoArray - invalid update");
+           continue;
+diff --git a/toolkit/mozapps/update/content/updateElevation.js b/toolkit/mozapps/update/content/updateElevation.js
+--- a/toolkit/mozapps/update/content/updateElevation.js
++++ b/toolkit/mozapps/update/content/updateElevation.js
+@@ -8,6 +8,10 @@
+ "use strict";
+
+ /* import-globals-from /toolkit/content/contentAreaUtils.js */
++
++const { getFloorpSnapshotElevationVersion } = ChromeUtils.importESModule(
++  "resource://gre/modules/FloorpUpdateVersion.sys.mjs"
++);
+
+ const gUpdateElevationDialog = {
+   openUpdateURL(event) {
+@@ -102,7 +106,14 @@
+       Ci.nsIApplicationUpdateService
+     );
+     if (aus.elevationRequired && update) {
+-      Services.prefs.setCharPref("app.update.elevate.never", update.appVersion);
++      const snapshotVersion = getFloorpSnapshotElevationVersion(
++        AppConstants.MOZ_UPDATE_CHANNEL,
++        update
++      );
++      Services.prefs.setCharPref(
++        "app.update.elevate.never",
++        snapshotVersion ?? update.appVersion
++      );
+     }
+     window.close();
+   },
+diff --git a/toolkit/mozapps/update/moz.build b/toolkit/mozapps/update/moz.build
+--- a/toolkit/mozapps/update/moz.build
++++ b/toolkit/mozapps/update/moz.build
+@@ -22,6 +22,7 @@
+ 
+ EXTRA_JS_MODULES += [
+     "AppUpdater.sys.mjs",
++    "FloorpUpdateVersion.sys.mjs",
+     "UpdateListener.sys.mjs",
+     "UpdateLog.sys.mjs",
+     "UpdateService.sys.mjs",
