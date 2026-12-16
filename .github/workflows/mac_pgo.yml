@@ -93,41 +93,14 @@ jobs:
           mkdir -p ~/macos-sdk
           gtar -xzf ~/macos-sdk-artifact/macos_sdk.tar.gz -C ~/macos-sdk --warning=no-unknown-keyword || tar -xzf ~/macos-sdk-artifact/macos_sdk.tar.gz -C ~/macos-sdk
 
-      - name: force install python3.12
-        continue-on-error: true
+      - name: Set macOS target
         run: |
-          brew install python@3.12
-
-      - name: force link python3.12
-        continue-on-error: true
-        run: |
-          # due to "Error: The `brew link` step did not complete successfully" we need to force link python3.12
-          brew link --force --overwrite python@3.12
-
-      - name: Set LLVM environment variables
-        run: |
-          echo "LLVM_VERSION=19" >> $GITHUB_ENV
           if [[ $ARCH_TYPE == 'x86_64' ]];then
               echo "TARGET_TRIPLE=x86_64-apple-darwin" >> $GITHUB_ENV
           else
               echo "TARGET_TRIPLE=aarch64-apple-darwin" >> $GITHUB_ENV
           fi
           echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> $GITHUB_ENV
-
-      - name: Install LLVM 19 toolchain
-        run: |
-          # Install LLVM 19 via Homebrew
-          brew install llvm@19
-
-          # Add LLVM to PATH
-          echo "/opt/homebrew/opt/llvm@19/bin" >> $GITHUB_PATH
-          echo "/usr/local/opt/llvm@19/bin" >> $GITHUB_PATH
-
-          # Verify versions
-          echo "Checking installed versions:"
-          export PATH="/opt/homebrew/opt/llvm@19/bin:/usr/local/opt/llvm@19/bin:$PATH"
-          clang --version || echo "clang not found"
-          llvm-profdata --version || echo "llvm-profdata not found"
 
       - name: setup environment 🌲
         env:
@@ -148,9 +121,11 @@ jobs:
           cat ./mozconfig
           echo '*********************************'
 
-          brew install gnu-tar
-          export PATH=/usr/local/opt/gnu-tar/libexec/gnubin:$PATH
-          ./mach --no-interactive bootstrap --application-choice browser
+          ./mach --no-interactive bootstrap --application-choice browser --no-system-changes
+          profdata="$HOME/.mozbuild/clang/bin/llvm-profdata"
+          test -x "$profdata"
+          "$profdata" --version
+          echo "LLVM_PROFDATA=$profdata" >> "$GITHUB_ENV"
 
           # Override mozconfig
           echo -e "ac_add_options --enable-bootstrap" > mozconfig
@@ -193,18 +168,8 @@ jobs:
           GHA_BUILD_MACHINE: ${{ matrix.runs-on }}
           STAGE1_APP_BINARY: ${{ steps.verify_stage1.outputs.app_binary }}
         run: |
-          # Use LLVM 19's llvm-profdata
-          if [[ -f /opt/homebrew/opt/llvm@19/bin/llvm-profdata ]]; then
-            export LLVM_PROFDATA=/opt/homebrew/opt/llvm@19/bin/llvm-profdata
-          elif [[ -f /usr/local/opt/llvm@19/bin/llvm-profdata ]]; then
-            export LLVM_PROFDATA=/usr/local/opt/llvm@19/bin/llvm-profdata
-          else
-            export LLVM_PROFDATA=$RUNNER_USERDIR/.mozbuild/clang/bin/llvm-profdata
-          fi
-          
+          set -euo pipefail
           echo "Using LLVM_PROFDATA: $LLVM_PROFDATA"
-          $LLVM_PROFDATA --version || echo "llvm-profdata version check failed"
-          
           export JARLOG_FILE="en-US.log"
           ./mach python build/pgo/profileserver.py --binary "$STAGE1_APP_BINARY"
 
