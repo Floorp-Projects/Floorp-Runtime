@@ -2,10 +2,10 @@
   "publicationAuthorized": false,
   "pythonABI": "cp312",
   "readiness": "INPUTS_LOCKED_NOT_TARGET_QUALIFIED",
-  "requirementsSha256": "e1c7d78c734c2d3cd8c110b2d9679a33d2f60ab071004cd4b0548228c4d35d9e",
-  "runtimeBaseline": "b665d796bd52c35eeba707107645da5e7bf1e51e",
+  "requirementsSha256": "692746f171840fe7bf46657207aa2a7c7dbc63783c54098b078bc21288e65e84",
+  "runtimeBaseline": "11d19ff508aad3967e87fea2bf9a3d6adfa2376f",
   "schema": "qa3-hosted-consumer-python-lock-v1",
-  "seedSha256": "968cd7a11bfb4a1a6c122f652a0989da5a9ab6622711c8a293965860386d235b",
+  "seedSha256": "225321ae64fa95bc3519cccd89559eae6fb4a4a090f7b6fa56d112371c3876d3",
   "target": "x86_64-pc-linux-gnu",
   "wheels": [
     {
@@ -50,10 +50,10 @@
       "source": "source-wheels/manifestparser-2.4.0-py3-none-any.whl"
     },
     {
-      "bytes": 54832,
-      "filename": "marionette_driver-3.7.1-py3-none-any.whl",
-      "sha256": "8bb01fb4f5bb80d71610a342afe48e25dc9bf3cf94184d2d730fe2843d918776",
-      "source": "source-wheels/marionette_driver-3.7.1-py3-none-any.whl"
+      "bytes": 55073,
+      "filename": "marionette_driver-3.8.0-py3-none-any.whl",
+      "sha256": "cf1a8b00b0cceebe3fbf6767ae2df09c7bfd2f0f37a76f501246460769993002",
+      "source": "source-wheels/marionette_driver-3.8.0-py3-none-any.whl"
     },
     {
       "bytes": 12272,
@@ -74,9 +74,9 @@
       "source": "source-wheels/mozdevice-4.3.0-py2.py3-none-any.whl"
     },
     {
-      "bytes": 9679,
+      "bytes": 9695,
       "filename": "mozfile-3.0.0-py2.py3-none-any.whl",
-      "sha256": "da6035d86e92d76ec84a60e87ca920290857b9ea714e6fe3d6df1ee91df58d4e",
+      "sha256": "f3202733b38e2c3c0b8e70d3156ff8b2a6410ef08a6edec2ba14a0fbc8d29f4f",
       "source": "source-wheels/mozfile-3.0.0-py2.py3-none-any.whl"
     },
     {
