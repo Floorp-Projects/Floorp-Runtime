@@ -129,6 +129,11 @@
   -->
   <string name="preference_search_summary">تنظیم پیش‌فرض، تکمیل خودکار</string>
   <!--
+    Preference summary for settings related to accessibility for web content,
+    including display font size and page zoom level.
+  -->
+  <string name="preference_accessibility_summary">اندازه قلم، بزرگ‌نمایی</string>
+  <!--
     Preference category description for settings screen for settings related to Mozilla
 
     About the app and help are links that are inside this menu
@@ -306,6 +311,8 @@
   <string name="search_add_error_duplicate_name">پیش از این یک موتور جست‌و‌جوی نصب شده از این نام استفاده می‌کند.</string>
   <string name="search_add_error_empty_search">رشتهٔ جست‌وجو را وارد کنید</string>
   <string name="search_add_error_format">بررسی کنید که رشته جست‌وجو با شکل و قالب نمونهٔ ارائه شده مطابقت دارد</string>
+  <!-- Preference category for Accessibility settings -->
+  <string name="preference_category_accessibility">دسترسی‌پذیری</string>
   <!--
     Content description (not visible, for screen readers etc.): Clicking on the website overlay
     while in typing mode will dismiss and go back to the browser. This text will be read when the
@@ -419,15 +426,6 @@
   <!--
     Text shown in Security Information Popup
 
-    %1$s will be replaced with the organization for which the certificate
-    used by the site was issued. For example, the certificate in use by
-    the site https://eidas.ec.europa.eu/ was issued to "The European
-    Commission".
-  -->
-  <string name="qualified_identity">گواهی صادرشده برای %1$s</string>
-  <!--
-    Text shown in Security Information Popup
-
     The European Union eIDAS Regulation specifies a type of certificate
     called a "qualified website authentication certificate" (QWAC) and
     requires that browsers identify and indicate such certificates. This
@@ -435,6 +433,18 @@
     indicates that the website uses a QWAC.
   -->
   <string name="qualified_text">واجد شرایط طبق مقررات (EU) 2024/1183.</string>
+  <!-- Link in the header of the tracking protection panel when the site is secure. Tapping it opens a page showing the website's certificate details. -->
+  <string name="connection_details_secure_connection_link">اتصال امن</string>
+  <!-- Action description (not visible, for screen readers etc.) for the “Secure connection” link in the tracking protection panel header, which opens a page showing the website's certificate details. Screen readers announce it after “Double tap to” -->
+  <string name="connection_details_view_certificate_details">دیدن جزئیات گواهی</string>
+  <!-- Title of the section that contains the website's certificate information (issued to, verified by, etc.) as verified by the browser (thus guaranteeing the HTTPS connection is secure) -->
+  <string name="certificate_details_secure_connection_title">اتصال امن</string>
+  <!-- Label for the organization, locality and country the website's certificate was issued to -->
+  <string name="certificate_details_issued_to_label">گواهی صادرشده برای:</string>
+  <!-- Label for the name of the certificate authority that verified and issued the website's certificate -->
+  <string name="certificate_details_verified_by_label">تأییدشده توسط:</string>
+  <!-- Content description (not visible, for screen readers etc.) for the EU trust mark logo, shown when the website's certificate is a Qualified Website Authentication Certificate (QWAC) as specified in EU Regulation 2024/1183 -->
+  <string name="certificate_details_eu_trust_mark_content_description">نشان اعتماد اتحادیهٔ اروپا</string>
   <string name="preference_autocomplete_duplicate_url_error">نشانی اینترنتی قبلاً وجود دارد</string>
   <!-- Label for the Find in page button -->
   <string name="find_in_page">یافتن در صفحه</string>

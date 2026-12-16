@@ -2,13 +2,13 @@
   "schema_version": 1,
   "upstream": {
     "repository": "mozilla-firefox/firefox",
-    "version": "162.0",
+    "version": "162.0.1",
     "tag": null,
     "tracking_ref": "refs/heads/release",
-    "commit": "28eab01ab96ba4885f9f693a946bf027b7d15658",
-    "tree": "2495f811483ce8b540cf5bdda1f170dfc8b12530",
+    "commit": "ce6adfe35a9021167733ceda961c17a59df8928b",
+    "tree": "0273d510aa798e719331ba9a8618493a1fb418ed",
     "previous_tag": null,
-    "previous_commit": "e1faf9f52600559fe0ac1366c4f05c58cf746cd7"
+    "previous_commit": "650751d053083cca195e56cca1523e046eede1fc"
   },
   "floorp_patch": {
     "repository": "Floorp-Projects/Floorp",

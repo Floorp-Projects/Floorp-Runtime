@@ -64,7 +64,7 @@
   <!-- Title of the dialog shown when a user is leaving a website and there is still data not saved yet. -->
   <string name="mozac_feature_prompt_before_unload_dialog_title">Naozaj?</string>
   <!-- Body text of the dialog shown when a user is leaving a website and there is still data not saved yet. -->
-  <string name="mozac_feature_prompt_before_unload_dialog_body">Chcete zostať na tejto stránke? Zadané údaje nemusia byť uložené</string>
+  <string name="mozac_feature_prompt_before_unload_dialog_body">Chcete opustiť túto stránku? Zadané údaje sa nemusia uložiť.</string>
   <!-- Stay button of the dialog shown when a user is leaving a website and there is still data not saved yet, this indicates that the user wants to stay in the website. -->
   <string name="mozac_feature_prompts_before_unload_stay">Zostať</string>
   <!-- Leave button of the dialog shown when a user is leaving a website and there is still data not saved yet, this indicates that the user wants to leave in the website. -->
@@ -192,6 +192,10 @@
   <string name="mozac_feature_prompts_edit_credit_card_expiry_year">Rok skončenia platnosti</string>
   <!-- Edit credit card screen - label for the credit card security code field (CVV is the common short form in English and stands for Card Verification Value) -->
   <string name="mozac_feature_prompts_edit_credit_card_security_code">CVV (nepovinné)</string>
+  <!-- Edit credit card screen - Error message for a security code that does not meet the 3-digit length requirement. -->
+  <string name="mozac_feature_prompts_edit_credit_card_security_code_length_error">Bezpečnostný kód musí mať 3 číslice</string>
+  <!-- Edit credit card screen - Error message for a security code that does not meet the 4-digit length requirement (used for American Express cards only). -->
+  <string name="mozac_feature_prompts_edit_credit_card_security_code_amex_error">Bezpečnostné kódy American Express sú 4-ciferné</string>
   <!-- Edit credit card screen - Error message for the security code field when the entered code is too short. -->
   <string name="mozac_feature_prompts_edit_credit_card_security_code_error">Zadajte bezpečnostný kód s 3 alebo 4 číslicami</string>
   <!-- Edit credit card screen - Accessibility description of the button that clears the security code field -->
@@ -237,5 +241,5 @@
   -->
   <string name="mozac_feature_relay_chip_text">Použiť e‑mailovú masku</string>
   <!-- Informational text for the contextual feature recommendation (CFR) enabling the email mask aliases. The %s is the name of the service, "Firefox Relay". -->
-  <string name="mozac_feature_relay_email_masks_cfr">Novinka! E‑mailové masky služby %s Relay sú teraz k dispozícii aj na mobilných zariadeniach.</string>
+  <string name="mozac_feature_relay_email_masks_cfr">Novinka! E‑mailové masky služby %s sú teraz k dispozícii aj na mobilných zariadeniach.</string>
 </resources>

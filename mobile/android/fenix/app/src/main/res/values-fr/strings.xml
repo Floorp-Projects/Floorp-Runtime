@@ -259,8 +259,6 @@
   <string name="resync_button_content_description">Resynchroniser</string>
   <!-- Browser menu button that opens the find in page menu -->
   <string name="browser_menu_find_in_page">Rechercher dans la page</string>
-  <!-- Browser menu button that opens the translations dialog, which has options to translate the current browser page. -->
-  <string name="browser_menu_translations">Traduire la page</string>
   <!-- Browser menu button that saves the current tab to a collection -->
   <string name="browser_menu_save_to_collection_2">Enregistrer dans une collection</string>
   <!-- Browser menu button that open a share menu to share the current site -->
@@ -295,14 +293,20 @@
   <string name="browser_menu_syncing_paused_caption">Synchronisation mise en pause</string>
   <!-- Browser menu caption label for an authenticated user -->
   <string name="browser_menu_signed_in_caption">Gérez ce que vous sauvegardez et synchronisez</string>
+  <!-- Browser menu: status label for an authenticated user who has turned on sync on this device -->
+  <string name="browser_menu_sync_on_caption">Synchronisation activée</string>
+  <!-- Browser menu: status label for an authenticated user who has turned off sync on this device -->
+  <string name="browser_menu_sync_off_caption">Synchronisation désactivée</string>
   <!-- Browser menu label that navigates to the Password screen -->
   <string name="browser_menu_passwords">Mots de passe</string>
   <!-- Content description (not visible, for screen readers etc.) for the handle used to drag the main menu at the bottom of the screen. -->
   <string name="browser_close_main_menu_handlebar_content_description">Fermer le menu</string>
   <!-- Content description (not visible, used by screen readers, etc.) for the heading of the menu opened from the customize menu screen to preview pending changes. It is read before the menu items. The items are shown for preview only and do nothing when tapped. -->
   <string name="browser_menu_preview_heading_content_description">Aperçu du menu. Les éléments ne sont pas interactifs ici.</string>
-  <!-- Content description (not visible, for screen readers etc.) for main menu navigation header. -->
-  <string name="browser_main_menu_content_description_navigation_header">Navigation</string>
+  <!-- Content description (not visible, for screen readers etc.) for the handle that can be dragged or double-tapped to close the custom menu preview panel. -->
+  <string name="browser_close_custom_menu_preview_handlebar_content_description">Fermer l’aperçu du menu personnalisé</string>
+  <!-- Content description (not visible, for screen readers etc.) for the handle that can be dragged or double-tapped to close the browser options panel. This options panel is displayed in simplified versions of the browser only (known as "custom tabs") and is equivalent to the main menu in the regular browser. -->
+  <string name="browser_custom_tab_menu_handlebar_content_description_2">Fermer les options du navigateur</string>
   <!-- Content description (not visible, for screen readers etc.) for bottom sheet handlebar custom tab menu. -->
   <string name="browser_custom_tab_menu_handlebar_content_description">Fermer le panneau du menu des onglets personnalisés</string>
   <!-- URL bar indicator shown on a cached version of the website, when the tab is reloading, but the content is not live yet -->
@@ -321,10 +325,6 @@
   <string name="browser_menu_translate_page_2">Traduire la page</string>
   <!-- Browser menu label for navigating to the summarization feature, which provides site summarization for the current visited page -->
   <string name="browser_menu_summarize_page">Résumer la page</string>
-  <!-- Browser menu badge text for summarization feature -->
-  <string name="browser_menu_summarize_page_badge">Nouveau</string>
-  <!-- Browser menu badge text for new, highlighted feature -->
-  <string name="browser_menu_page_badge_text">Nouveau</string>
   <!-- Browser menu label for navigating to the Web Compat Reporter feature, which provides users the ability to send bug reports for broken sites. -->
   <string name="browser_menu_webcompat_reporter_2">Signaler des problèmes avec ce site</string>
   <!-- Browser menu label for adding a tab to a tab group -->
@@ -350,13 +350,11 @@
   <!-- Button in the banner prompting the user to set Firefox as their default browser (tapping it sets the app as default browser on the device) -->
   <string name="browser_menu_default_banner_button">Définir par défaut</string>
   <!-- Title text in a banner displayed within the menu to promote the customize menu feature. -->
-  <string name="browser_menu_customize_banner_title">Un menu qui vous ressemble</string>
+  <string name="browser_menu_customize_banner_title">Un menu à votre image</string>
   <!-- Subtext in a banner within the menu to promote the customize menu feature. -->
-  <string name="browser_menu_customize_banner_subtitle">Augmentez l’ordre ou masquez ce que vous n’utilisez pas.</string>
+  <string name="browser_menu_customize_banner_subtitle">Réorganisez les éléments ou masquez ceux que vous n’utilisez pas.</string>
   <!-- Label of the button in a banner within the menu to promote the customize menu feature. Tapping it opens the screen where the user can customize the menu. -->
   <string name="browser_menu_customize_banner_button">Personnaliser le menu</string>
-  <!-- Content description (not visible, for screen readers etc.) for recommended extensions in main menu -->
-  <string name="browser_menu_recommended_extensions_content_description">Plus d’infos</string>
   <!--
     Extensions management fragment
 
@@ -769,8 +767,6 @@
   <string name="preferences_search_engines">Moteurs de recherche</string>
   <!-- Settings item that adds the Firefox search widget to the device's home screen (tapping it opens the confirmation dialogue) -->
   <string name="preferences_search_widget_in_home_screen">Ajouter le widget de recherche sur l’écran d’accueil</string>
-  <!-- Settings item to add a search widget on the device's homescreen. -->
-  <string name="preferences_add_search_widget_from_settings">Widget sur l’écran d’accueil</string>
   <!-- Preference for settings related to Search engines suggestions -->
   <string name="preferences_search_engines_suggestions">Suggestions des moteurs de recherche</string>
   <!-- Preference Category for settings related to Search address bar -->
@@ -1057,6 +1053,8 @@
   <string name="browser_menu_customize_homepage">Personnaliser la page d’accueil</string>
   <!-- Title for the customize home screen section with sponsored shortcuts. -->
   <string name="customize_toggle_contile">Raccourcis sponsorisés</string>
+  <!-- Label for the Customize Home preference toggle that shows or hides the Wrexham widget on the homepage. The widget shows matches and scores for the Wrexham AFC football club, which is a football club from Wrexham, Wales. “Wrexham AFC” is the club’s name. Use the name the club is known by in your language, if it has one: in Welsh, “CPD Wrecsam”. -->
+  <string name="customize_toggle_wrexham_widget">Widget Wrexham</string>
   <!--
     Wallpapers
 
@@ -1196,7 +1194,7 @@
   <!-- Sync preferences - Title of the error message displayed if syncing fails -->
   <string name="account_sync_error_title">Impossible de synchroniser vos données</string>
   <!-- Sync preferences - Title of the error message displayed if syncing fails because the user needs to re-authenticate -->
-  <string name="account_error_title">Erreur de compte. Veuillez vous reconnecter pour reprendre la synchronisation.</string>
+  <string name="account_error_title">Erreur de compte. Reconnectez-vous pour reprendre la synchronisation.</string>
   <!-- Sync preferences - Body of the sync error message. %1$s is the date of the last successful sync. -->
   <string name="account_error_last_sync">Dernière synchronisation\u00a0: %1$s</string>
   <!-- Sync preferences - Body of the sync error message. Displayed after "Last sync:" (account_error_last_sync) instead of a date, when the account has never successfully synced in the past. -->
@@ -1213,8 +1211,6 @@
   <string name="preferences_enable_sync_summary_sync_enabled">Vos données sont sauvegardées et accessibles sur vos appareils synchronisés.</string>
   <!-- Preference summary for the toggle that turns sync on or off for the device, shown when sync is off. It explains where synced data comes from. -->
   <string name="preferences_enable_sync_summary_sync_disabled_2">Utilisation des données enregistrées dans votre compte.</string>
-  <!-- Preference summary for the toggle that turns sync on or off for the device, shown when sync is off. It explains where synced data comes from. %1$s is the Firefox brand name. -->
-  <string name="preferences_enable_sync_summary_sync_disabled">Utilisation des données enregistrées dans votre compte %1$s.</string>
   <!-- Summary for the sync preference category. -->
   <string name="preferences_sync_category_summary">Gérer les données à synchroniser sur tous vos appareils connectés</string>
   <!-- Summary for the sync preference category, when user has disabled all synchronisation items. -->
@@ -1791,6 +1787,8 @@
     when tapped, tabs are displayed in an expanded grid or list view, taking up the full screen.
   -->
   <string name="tab_groups_strip_expand_group_content_description">Développer pour afficher les onglets en plein écran</string>
+  <!-- Content description (not visible, for screen readers etc.) for a tab's icon in the tab bar (which lists all the open tabs in the group). Tapping it switches to the corresponding tab. %1$s is the page title, or its URL when the page has no title (e.g. for the homepage, it would read "Homepage tab"). -->
+  <string name="tab_groups_strip_tab_content_description">Onglet %1$s</string>
   <!-- Text shown on the edit button for a tab group on the three dot menu -->
   <string name="tab_group_three_dot_menu_edit">Modifier</string>
   <!-- Text shown on the ungroup button for a tab group on the three dot menu -->
@@ -2155,20 +2153,20 @@
   <!-- Unsubmitted crash dialog negative button to never be asked for the submission -->
   <string name="unsubmitted_crash_requested_by_devs_dialog_never_button">Ne plus afficher ce message</string>
   <!-- Unsubmitted crash dialog negative button to never be asked for the submission, displayed in all capital letters. -->
-  <string name="unsubmitted_crash_requested_by_devs_dialog_never_button_2" tools:ignore="UnusedResources">NE PLUS JAMAIS AFFICHER</string>
+  <string name="unsubmitted_crash_requested_by_devs_dialog_never_button_2">NE PLUS JAMAIS AFFICHER</string>
   <!-- Unsubmitted crash dialog positive button to submit crash report -->
   <string name="unsubmitted_crash_dialog_positive_button_2">ENVOYER</string>
   <!-- Unsubmitted crash dialog positive button to submit crash report -->
   <string name="unsubmitted_crash_dialog_positive_button">Envoyer le rapport de plantage</string>
   <!-- Unsubmitted crash dialog positive button to submit crash report, displayed in all capital letters. -->
-  <string name="unsubmitted_crash_dialog_positive_button_3" tools:ignore="UnusedResources">ENVOYER LE RAPPORT DE PLANTAGE</string>
+  <string name="unsubmitted_crash_dialog_positive_button_3">ENVOYER LE RAPPORT DE PLANTAGE</string>
   <!-- Body text for crash report dialog. %s is the link text in the annotated string (ie. "Learn More") -->
   <string name="unsubmitted_crash_dialog_body">Les rapports de plantage nous aident à diagnostiquer et à corriger des problèmes avec le navigateur. Les rapports peuvent contenir des données personnelles ou sensibles. %s</string>
   <string name="unsubmitted_crash_dialog_learn_more">En savoir plus</string>
   <!-- Unsubmitted crash dialog button to open a web page with more details on the feature and privacy policy -->
   <string name="unsubmitted_crash_requested_by_devs_learn_more">En savoir plus</string>
   <!-- Unsubmitted crash dialog button to open a web page with more details on the feature and privacy policy, displayed in all capital letters. -->
-  <string name="unsubmitted_crash_requested_by_devs_learn_more_2" tools:ignore="UnusedResources">EN SAVOIR PLUS</string>
+  <string name="unsubmitted_crash_requested_by_devs_learn_more_2">EN SAVOIR PLUS</string>
   <!--
     Bookmarks
 
@@ -3096,6 +3094,8 @@
   <string name="saved_login_hide_password">Masquer le mot de passe</string>
   <!-- Message displayed in biometric prompt displayed for authentication before allowing users to view their passwords -->
   <string name="logins_biometric_prompt_message_2">Déverrouillez pour afficher vos mots de passe enregistrés</string>
+  <!-- Message displayed in the authentication prompt shown, asking the user to unlock the device in order to use autofill with saved passwords. -->
+  <string name="logins_biometric_prompt_autofill_message">Déverrouillez l’appareil pour utiliser les mots de passe enregistrés</string>
   <!-- Button for unlocking logins on the biometric lock screen -->
   <string name="logins_biometric_unlock_button">Déverrouiller</string>
   <!-- Button for leaving logins on the biometric lock screen -->
@@ -3175,7 +3175,7 @@
     Title for the VPN sign-in upsell message.
     %1$s is the VPN data limit in gigabytes after signing in (for example, 50).
   -->
-  <string name="ip_protection_settings_message_gpi_upsell_title">Boostez votre limite de données VPN à %1$s\u00a0Go</string>
+  <string name="ip_protection_settings_message_gpi_upsell_title">Augmentez votre quota de données VPN à %1$s\u00a0Go</string>
   <!-- Action label for the VPN sign-in upsell message. -->
   <string name="ip_protection_settings_message_gpi_upsell_action">Connexion</string>
   <!--
@@ -3209,6 +3209,8 @@
   <string name="ip_protection_menu_paused">En pause</string>
   <!-- Badge label shown in the menu item when the browser VPN has an error -->
   <string name="ip_protection_menu_error">Erreur</string>
+  <!-- Badge label shown in the VPN menu item when the user is eligible for the feature but needs to authenticate / authorize to enable it. Tapping the badge opens the VPN settings screen. -->
+  <string name="ip_protection_menu_try_vpn_cta_2">Essayer</string>
   <!-- Badge label shown in the VPN menu item when the user is eligible for the feature but needs to authenticate / authorize to enable it -->
   <string name="ip_protection_menu_try_vpn_cta">Essayer gratuitement</string>
   <!-- Content description for the chevron button that opens the browser VPN settings screen -->
@@ -4620,8 +4622,10 @@
   <!--
     Sports widget
 
-    Label shown on the sports widget scoreboard when a match is currently being played live.
+    Name of the football club shown in the Wrexham widget header, the Wrexham wallpapers section title and the title of shared match pages. Wrexham AFC is a football club from Wrexham, Wales. “Wrexham AFC” is the club’s name. Use the name the club is known by in your language, if it has one: in Welsh, “CPD Wrecsam”.
   -->
+  <string name="wrexham_afc_team_name">Wrexham AFC</string>
+  <!-- Label shown on the sports widget scoreboard when a match is currently being played live. -->
   <string name="wrex_widget_match_live">EN\u00a0DIRECT</string>
   <!-- Label shown on the sports widget match status badge when the start of a match has been delayed. -->
   <string name="wrex_widget_match_delayed">Retardé</string>
@@ -4634,7 +4638,7 @@
   <!-- Sports widget action label to refresh match data after an error. -->
   <string name="wrex_widget_error_refresh">Actualiser</string>
   <!-- Sports widget menu item that opens the team's matches and results page. -->
-  <string name="wrex_widget_matches_and_results">Concordances et résultats</string>
+  <string name="wrex_widget_matches_and_results">Matchs et résultats</string>
   <!-- Sports widget menu item to view the team's match results. -->
   <string name="wrex_widget_results">Résultats</string>
   <!-- Sports widget menu item to view the league standings table. -->
@@ -4643,6 +4647,8 @@
   <string name="wrex_widget_wallpapers">Fonds d’écran</string>
   <!-- Sports widget menu item to remove the widget from the homepage. -->
   <string name="wrex_widget_remove_widget">Supprimer le widget</string>
+  <!-- Label shown on sports widget button to open the full calendar on the league webpage. -->
+  <string name="wrex_widget_full_calendar">Agenda complet</string>
   <!-- Title used when sharing the team's matches page from the sports widget. %1$s is the app name (for example, "Firefox") and %2$s is the team name (for example, "Wrexham AFC"). -->
   <string name="wrex_widget_share_title">%1$s - %2$s</string>
   <!-- Sports widget match status label shown at full-time (abbreviated) - indicates the match has ended, after regulation and extra time have been played -->
@@ -4694,8 +4700,6 @@
   <string name="wrex_widget_error_try_refreshing">Actualisez la page ou réessayez plus tard.</string>
   <!-- Sports widget error card title shown when the latest match results fail to load. -->
   <string name="wrex_widget_error_results_load_failed_title">Impossible d’afficher les résultats pour l’instant</string>
-  <!-- Content description (for accessibility, not displayed) for teams which have not yet been determined in the match schedule. -->
-  <string name="wrex_widget_team_to_be_determined">Équipe non encore déterminée</string>
   <!--
     Privacy notice homepage banner
 
@@ -4770,6 +4774,12 @@
   <string name="lens_opt_out_description">Sélectionnez une image ou utilisez votre appareil photo pour obtenir des résultats avec Google\u00a0Lens.</string>
   <!-- Text of the link in the first-run Google Lens bottom sheet that opens the Search settings page -->
   <string name="lens_opt_out_settings_link">Paramètres de Google Lens</string>
+  <!-- Button in Google Lens panel (first run). Tapping it confirms the user wants to proceed with Google Lens, which closes the panel and opens the camera app on the device. -->
+  <string name="lens_opt_out_try_google_lens_button">Essayer Google Lens</string>
+  <!-- Button in the Google Lens panel (first run). Tapping it dismisses the Google Lens panel and opens the QR code scanner instead. -->
+  <string name="lens_opt_out_scan_qr_code_button">Scanner un code QR</string>
+  <!-- Button in Google Lens panel (first run). Indicates the user wants to access the QR code scanner as the default option, instead of Google Lens. Tapping it dismisses the panel, turns Google Lens off for the user, and opens the QR code scanner (the QR scanner will open by default in future runs). -->
+  <string name="lens_opt_out_always_use_qr_scanner_button">Toujours utiliser un scanner de code QR</string>
   <!-- Button in the first-run Google Lens bottom sheet that dismisses it and starts the camera -->
   <string name="lens_opt_out_try_it_now_button">Essayer maintenant</string>
   <!-- Button in the first-run Google Lens bottom sheet that leaves Google Lens without using it -->
