@@ -40,8 +40,18 @@ fi
 
 cd "$GITHUB_WORKSPACE"
 
+if [[ -n "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}${FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256:-}" ]] &&
+   [[ -z "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ||
+      -z "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}" ||
+      -z "${FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256:-}" ]]; then
+  echo "Staging MAR trust requires an isolated validation flavor, public certificate and SHA-256 pin" >&2
+  exit 2
+fi
+
 # Apply debug patches if in debug mode
-if [[ "$DEBUG" == "true" && "${RUNTIME_NATIVE_DEBUG_ARTIFACTS:-false}" == "true" ]]; then
+if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
+  python3 .github/workflows/scripts/runtime_native_debug.py verify-product --source "$GITHUB_WORKSPACE"
+elif [[ "$DEBUG" == "true" && "${RUNTIME_NATIVE_DEBUG_ARTIFACTS:-false}" == "true" ]]; then
   python3.12 .github/workflows/scripts/runtime_native_debug.py strict-setup \
     --source "$GITHUB_WORKSPACE" --platform "$PLATFORM" --arch "$ARCH" \
     --debug "$DEBUG" --pgo "$PGO" --mode "$PGO_MODE"
@@ -83,7 +93,32 @@ if [[ -d ".github/assets/branding" ]]; then
   cp -r ./.github/assets/branding/* ./browser/branding/
 
   # Select branding based on debug mode
-  if [[ "$DEBUG" == "true" ]]; then
+  if [[ -n "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ]]; then
+    if [[ "$DEBUG" != "false" || "$PGO" != "false" ]]; then
+      echo "Product identity validation requires an optimized non-PGO build" >&2
+      exit 2
+    fi
+    BRANDING="$(python3 .github/workflows/scripts/runtime_product_identity.py \
+      --mozconfig mozconfig --branding-root browser/branding \
+      --upstream-pin .github/runtime-upstream.json --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR" \
+      --platform "$PLATFORM")"
+    if [[ -n "${FLOORP_RUNTIME_STAGING_MAR_CERT:-}" ]]; then
+      MAR_PATCH=.github/patches/staging-mar-trust.patch
+      git apply --check --whitespace=error-all "$MAR_PATCH"
+      python3 .github/workflows/scripts/runtime_mar_policy.py configure \
+        --mozconfig mozconfig --updater-source toolkit/mozapps/update/updater \
+        --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR" --certificate "$FLOORP_RUNTIME_STAGING_MAR_CERT" \
+        --certificate-sha256 "$FLOORP_RUNTIME_STAGING_MAR_CERT_SHA256"
+      git apply --whitespace=error-all "$MAR_PATCH"
+    fi
+    if [[ "$PLATFORM" == "mac" ]]; then
+      python3 .github/workflows/scripts/runtime_macos_identity.py \
+        --source "$GITHUB_WORKSPACE" --flavor "$FLOORP_RUNTIME_VALIDATION_FLAVOR"
+    fi
+    if [[ "$PLATFORM" == "windows" ]]; then
+      git apply --whitespace=error-all .github/patches/validation/windows-installer-identity.patch
+    fi
+  elif [[ "$DEBUG" == "true" ]]; then
     # Debug mode: use unofficial branding
     BRANDING="browser/branding/floorp-daylight"
     echo "Using debug branding: floorp-daylight"
@@ -129,6 +164,9 @@ fi
 # Debug
 if [[ "$DEBUG" == "true" ]]; then
   echo "ac_add_options --enable-debug" >> mozconfig
+  if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
+    printf '%s\n' 'ac_add_options --enable-tests' 'ac_add_options --enable-logrefcnt' >> mozconfig
+  fi
 
   # On Mac, disable the content sandbox for opening Flat Omni.ja in debug builds
   if [[ "$PLATFORM" == "mac" ]]; then

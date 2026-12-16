@@ -37,6 +37,9 @@ if [[ "$PLATFORM" == "linux" ]]; then
   xvfb-run -a -s "-screen 0 1024x768x24" ./mach configure
   xvfb-run -a -s "-screen 0 1024x768x24" nice -n 10 ./mach build --jobs=$MOZ_NUM_JOBS
   xvfb-run -a -s "-screen 0 1024x768x24" ./mach package
+  if [[ "${FLOORP_FIREFOX_PR_TESTS:-false}" == "true" ]]; then
+    bash .github/workflows/scripts/package-firefox-pr-tests.sh
+  fi
 elif [[ "$PLATFORM" == "mac" ]]; then
   echo "Build environment:"
   echo "CC=$CC"
@@ -159,6 +162,14 @@ if [[ "$PLATFORM" == "windows" ]]; then
     echo "Expected exactly one Windows package, found ${#PACKAGE_MATCHES[@]}." >&2
     printf '  %s\n' "${PACKAGE_MATCHES[@]}" >&2
     exit 1
+  fi
+  if [[ -n "${FLOORP_RUNTIME_VALIDATION_FLAVOR:-}" ]]; then
+    installer="${PACKAGE_MATCHES[0]%.zip}.installer.exe"
+    if [[ ! -f "$installer" || -L "$installer" || ! -s "$installer" ]]; then
+      echo "Expected the matching Windows validation installer: $installer" >&2
+      exit 1
+    fi
+    mv -- "$installer" "$BUNDLE_DIR/floorp-windows-x86_64-validation-installer.exe"
   fi
   mv -- "${PACKAGE_MATCHES[0]}" "$PACKAGE_DEST"
 elif [[ "$PLATFORM" == "linux" ]]; then

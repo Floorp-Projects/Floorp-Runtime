@@ -63,6 +63,10 @@ permissions:
         type: string
         default: ''
         required: false
+      firefox-pr-tests:
+        description: 'Package the strict Linux x64 Debug Runtime and Firefox tests for Floorp PRs'
+        type: boolean
+        default: false
       MOZ_BUILD_DATE:
         description: 'Resolved 14-digit build ID'
         type: string
@@ -127,6 +131,7 @@ jobs:
       pgo: false
       qa3-debug-tests: ${{ inputs.native_validation_only && inputs.debug && !inputs.pgo && (inputs.arch == 'x86_64' || inputs.arch == '') }}
       native-debug-validation: ${{ inputs.native_validation_only || false }}
+      firefox-pr-tests: ${{ inputs.firefox-pr-tests }}
       native-debug-artifacts: ${{ inputs.native_validation_only && inputs.debug && !inputs.pgo && (inputs.arch == 'x86_64' || inputs.arch == '') }}
       MOZ_BUILD_DATE: >-
         ${{ needs.resolve-build-context.outputs.expected-build-id }}

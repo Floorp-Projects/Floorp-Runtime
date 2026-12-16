@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from qa3_source_cohort import (
+    COMMON_PATCH_COUNT,
     SCOPE,
     capture_tree,
     diagnostic_expectation,
@@ -188,7 +189,7 @@ class SourceCohortTests(unittest.TestCase):
         common = []
         directory = self.root / ".github/patches/upstream"
         directory.mkdir()
-        for number in range(30):
+        for number in range(COMMON_PATCH_COUNT - 1):
             path = directory / f"{number:02}.patch"
             path.write_text(f"common fixture {number}\n")
             common.append({

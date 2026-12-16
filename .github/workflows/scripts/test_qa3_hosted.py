@@ -913,7 +913,9 @@ class HostedContracts(unittest.TestCase):
                 name,
             )
         self.assertIn(
-            "inputs.qa3-debug-tests && 'ubuntu-24.04' || 'ubuntu-latest'", current
+            "(inputs.qa3-debug-tests || inputs.firefox-pr-tests) && "
+            "'ubuntu-24.04' || 'ubuntu-latest'",
+            current,
         )
         self.assertIn("qa3-debug-tests:", current)
         caller = (SOURCE / ".github/workflows/qa3-hosted-linux-debug.yml").read_text()

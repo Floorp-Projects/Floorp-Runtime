@@ -251,6 +251,9 @@ class ResolutionTests(unittest.TestCase):
             "  publish-debug-to-core-ftp:", 1
         )[0]
         debug_publish = workflow.split("  publish-debug-to-core-ftp:", 1)[1].split(
+            "  publish-debug-release:", 1
+        )[0]
+        debug_release = workflow.split("  publish-debug-release:", 1)[1].split(
             "  publish-release:", 1
         )[0]
         release_publish = workflow.split("  publish-release:", 1)[1]
@@ -260,7 +263,6 @@ class ResolutionTests(unittest.TestCase):
         )[0]
         self.assertIn("type: boolean", validation_input)
         self.assertIn("default: false", validation_input)
-        self.assertEqual(workflow.count("inputs.validation_only != true"), 3)
         self.assertIn("  # android:", workflow)
         self.assertNotIn("\n  android:\n", workflow)
         self.assertIn("inputs.validation_only == true", aggregate)
@@ -268,6 +270,7 @@ class ResolutionTests(unittest.TestCase):
         self.assertNotIn("aggregate-runtime-manifest-v2", debug_publish)
         self.assertIn("inputs.validation_only != true", debug_publish)
         self.assertIn("vars.RUNTIME_FTP_DELIVERY_ENABLED == 'true' &&", debug_publish)
+        self.assertIn("inputs.validation_only != true", debug_release)
         self.assertIn("needs:\n      - aggregate-runtime-manifest-v2", release_publish)
         self.assertIn("# - android", release_publish)
         self.assertIn("# artifacts/android/floorp-android-all-artifacts.zip", release_publish)
