@@ -30,6 +30,15 @@ elif [[ "${QA3_KEEP_CARGO_FOR_TEST_PACKAGING:-0}" != "0" ]]; then
 fi
 
 export MOZ_NUM_JOBS=$(( $(nproc) * 3 / 4 ))
+if [[ "$PLATFORM" == "windows" && -n "$PGO_MODE" ]]; then
+  # Leave headroom for the runner during the instrumented and final links.
+  if (( MOZ_NUM_JOBS > 2 )); then
+    export MOZ_NUM_JOBS=2
+  fi
+  echo "Windows PGO $PGO_MODE: $MOZ_NUM_JOBS build jobs"
+  free -h
+  df -h "$PWD"
+fi
 if [[ "$PLATFORM" == "linux" ]]; then
   sudo apt-get update -y
   sudo apt-get install -y xvfb mesa-utils
