@@ -1,0 +1,23 @@
+---
+# SPDX-License-Identifier: MPL-2.0
+
+name: Pull Upstream Beta
+
+'on':
+  workflow_dispatch:
+  schedule:
+    - cron: '20 11 * * 1'  # 8:20 PM UTC+9 (11:20 AM UTC) every Monday
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pull-upstream-beta:
+    name: Pull upstream beta changes and validate patches
+    uses: ./.github/workflows/misc-pull-upstream.yml
+    secrets: inherit
+    with:
+      track: beta
+      target_branch: nora-beta
+      release_branch: nora-0.2.0

@@ -127,7 +127,8 @@ def stage_reviewed_cocoa(root, recorded, current, env, temporary):
     return resolved
 
 
-def integrate_upstream(root, upstream, base_manifest=None):
+def integrate_upstream(root, upstream, base_manifest=None,
+                       tracking_ref="refs/heads/release"):
     manifest = root / ".github/runtime-upstream.json"
     if not manifest.exists():
         raise ValueError("Recorded integration requires the selected branch manifest")
@@ -138,6 +139,8 @@ def integrate_upstream(root, upstream, base_manifest=None):
         raise ValueError("Recorded integration requires an upstream advancement")
     if pin["upstream"]["repository"] != "mozilla-firefox/firefox":
         raise ValueError("Unexpected upstream repository")
+    if tracking_ref not in {"refs/heads/release", "refs/heads/beta"}:
+        raise ValueError("Unexpected upstream tracking ref")
     if git(root, "status", "--porcelain"):
         raise ValueError("Recorded integration requires a clean checkout")
     patches = required_patches(root)
@@ -173,7 +176,7 @@ def integrate_upstream(root, upstream, base_manifest=None):
         if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", version):
             raise ValueError("Invalid upstream version")
         pin["upstream"].update({
-            "version": version, "tag": None, "tracking_ref": "refs/heads/release",
+            "version": version, "tag": None, "tracking_ref": tracking_ref,
             "commit": current, "tree": git(upstream, "rev-parse", "HEAD^{tree}"),
             "previous_commit": recorded, "previous_tag": pin["upstream"].get("tag"),
         })
@@ -246,6 +249,7 @@ def main():
     integrate = commands.add_parser("integrate")
     integrate.add_argument("--upstream", required=True, type=Path)
     integrate.add_argument("--base-manifest", type=Path)
+    integrate.add_argument("--tracking-ref", default="refs/heads/release")
     commands.add_parser("check-patches")
     args = parser.parse_args()
     root = Path.cwd()
@@ -257,7 +261,8 @@ def main():
                     stream.write("action=" + action + "\n")
             print("Upstream sync action: " + action)
         elif args.command == "integrate":
-            integrate_upstream(root, args.upstream, args.base_manifest)
+            integrate_upstream(root, args.upstream, args.base_manifest,
+                               args.tracking_ref)
             print("Integrated upstream and verified required patches")
         else:
             print(f"All {check_patches(root)} required upstream patches apply cleanly")
