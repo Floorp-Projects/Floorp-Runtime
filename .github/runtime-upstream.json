@@ -5,10 +5,10 @@
     "version": "162.0.2",
     "tag": null,
     "tracking_ref": "refs/heads/release",
-    "commit": "1b895993d37f89f32bfc8d448e9aa482da16d079",
-    "tree": "39e91c8fcc41ab0744f97af3ba64b939204063ff",
+    "commit": "298875c76e722f40453b7d5bca84e064db609734",
+    "tree": "37ff976057371ae3761a20d6c9efa2dbf0eadb01",
     "previous_tag": null,
-    "previous_commit": "ce6adfe35a9021167733ceda961c17a59df8928b"
+    "previous_commit": "1b895993d37f89f32bfc8d448e9aa482da16d079"
   },
   "floorp_patch": {
     "repository": "Floorp-Projects/Floorp",
